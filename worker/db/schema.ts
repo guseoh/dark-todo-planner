@@ -24,6 +24,7 @@ export const categories = sqliteTable("categories", {
 }, (table) => [index("categories_user_order_idx").on(table.userId, table.order, table.createdAt)]);
 
 export const projects = sqliteTable("projects", {
+  defaultCategoryId: text("default_category_id").references(() => categories.id, { onDelete: "set null" }),
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
@@ -148,7 +149,7 @@ export const goals = sqliteTable("goals", {
 export const memos = sqliteTable("memos", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  title: text("title"), content: text("content").notNull(), color: text("color"),
+  title: text("title"), content: text("content").notNull(), color: text("color"), icon: text("icon"),
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
   ...timestamps,
 }, (table) => [index("memos_user_pinned_updated_idx").on(table.userId, table.pinned, table.updatedAt)]);

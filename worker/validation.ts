@@ -27,6 +27,7 @@ export const bulkTodoUpdateSchema = z.object({
 });
 export const categoryInputSchema = z.object({ name: z.string().trim().min(1), description: z.string().optional().nullable(), color: z.string().optional().nullable(), icon: z.string().optional().nullable(), order: z.number().int().optional() });
 export const projectInputSchema = z.object({
+  defaultCategoryId: z.string().min(1).nullable().optional(),
   name: z.string().trim().min(1), description: z.string().optional().nullable(), status: z.enum(["PLANNING", "ACTIVE", "ON_HOLD", "DONE"]).default("ACTIVE"),
   color: z.string().optional().nullable(), icon: z.string().optional().nullable(), startDate: z.string().optional().nullable(), targetDate: z.string().optional().nullable(), archived: z.boolean().optional(), order: z.number().int().optional(),
 });
@@ -40,7 +41,7 @@ export const projectDecisionInputSchema = z.object({
 });
 export const reflectionInputSchema = z.object({ date: z.string().min(1), type: z.enum(["DAILY", "WEEKLY", "MONTHLY"]), content: z.string().optional().nullable(), sections: z.array(z.object({ id: z.string(), title: z.string(), content: z.string().default(""), order: z.number().int() })).default([]) });
 export const goalInputSchema = z.object({ title: z.string().trim().min(1), description: z.string().optional().nullable(), type: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).default("DAILY"), targetDate: z.string().optional().nullable(), weekStartDate: z.string().optional().nullable(), weekEndDate: z.string().optional().nullable(), month: z.string().optional().nullable(), dueDate: z.string().optional().nullable(), progress: z.coerce.number().int().min(0).max(100).default(0), completed: z.boolean().optional() });
-export const memoInputSchema = z.object({ title: z.string().optional().nullable(), content: z.string().trim().min(1), color: z.string().optional().nullable(), pinned: z.boolean().optional() });
+export const memoInputSchema = z.object({ icon: z.string().optional().nullable(), title: z.string().optional().nullable(), content: z.string().trim().min(1), color: z.string().optional().nullable(), pinned: z.boolean().optional() });
 export const memoLinksInputSchema = z.object({ todoIds: z.array(z.string()).max(40).default([]), projectIds: z.array(z.string()).max(40).default([]) });
 export const topicInputSchema = z.object({ title: z.string().trim().min(1), memo: z.string().optional().nullable(), status: z.enum(["IDEA", "WRITING", "DONE"]).default("IDEA"), tags: tagsSchema, icon: z.string().optional().nullable() });
 export const topicLinkInputSchema = z.object({ title: z.string().optional().nullable(), url: z.string().url(), description: z.string().optional().nullable() });

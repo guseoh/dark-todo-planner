@@ -2,7 +2,7 @@ import { and, asc, desc, eq, max } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { z } from "zod";
-import { milestones, projectDecisions, projects } from "../db/schema";
+import { categories, milestones, projectDecisions, projects } from "../db/schema";
 import type { Bindings, Variables } from "../types";
 import { newId, normalizeIcon, nowIso, optional, pagination } from "../utils";
 import { milestoneInputSchema, projectDecisionInputSchema, projectInputSchema } from "../validation";
@@ -70,9 +70,10 @@ projectRoutes.get("/projects", async (c) => {
 
 projectRoutes.post("/projects", async (c) => {
   const payload = await c.req.json(); const input = projectInputSchema.parse(payload); const resources = resourcesFromPayload(payload); const db = drizzle(c.env.DB); const userId = c.get("userId");
+  if (input.defaultCategoryId && !(await db.select({ id: categories.id }).from(categories).where(and(eq(categories.id, input.defaultCategoryId), eq(categories.userId, userId))).limit(1)).length) return c.json({ message: "기본 카테고리를 찾을 수 없습니다." }, 400);
   const [maximum] = await db.select({ value: max(projects.order) }).from(projects).where(eq(projects.userId, userId)); const now = nowIso();
   const row = {
-    id: newId(), userId, name: input.name, description: optional(input.description), status: input.status,
+    id: newId(), userId, defaultCategoryId: input.defaultCategoryId ?? null, name: input.name, description: optional(input.description), status: input.status,
     color: input.color || "#6366f1", icon: normalizeIcon(input.icon), startDate: optional(input.startDate), targetDate: optional(input.targetDate),
     archived: input.archived || false, archivedAt: input.archived ? now : null, order: input.order ?? (maximum.value ?? -1) + 1, createdAt: now, updatedAt: now,
   };
@@ -84,9 +85,11 @@ projectRoutes.post("/projects", async (c) => {
 projectRoutes.put("/projects/:id", async (c) => {
   const payload = await c.req.json(); const input = projectInputSchema.parse(payload); const resources = resourcesFromPayload(payload); const db = drizzle(c.env.DB); const id = c.req.param("id"), userId = c.get("userId");
   const [existing] = await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.userId, userId))).limit(1); if (!existing) return c.json({ message: "프로젝트를 찾을 수 없습니다." }, 404);
+  if (input.defaultCategoryId && !(await db.select({ id: categories.id }).from(categories).where(and(eq(categories.id, input.defaultCategoryId), eq(categories.userId, userId))).limit(1)).length) return c.json({ message: "기본 카테고리를 찾을 수 없습니다." }, 400);
   const archived = input.archived ?? existing.archived;
   await db.update(projects).set({
-    name: input.name, description: optional(input.description), status: input.status, color: input.color || existing.color, icon: normalizeIcon(input.icon),
+    name: input.name, description: optional(input.description), status: input.status, color: input.color || existing.color, icon: input.icon === undefined ? existing.icon : normalizeIcon(input.icon),
+    defaultCategoryId: input.defaultCategoryId === undefined ? existing.defaultCategoryId : input.defaultCategoryId,
     startDate: optional(input.startDate), targetDate: optional(input.targetDate), archived,
     archivedAt: archived && !existing.archived ? nowIso() : !archived ? null : existing.archivedAt, order: input.order ?? existing.order, updatedAt: nowIso(),
   }).where(eq(projects.id, id));

@@ -97,6 +97,9 @@ export function validateFullRestoreBackup(value: unknown): Record<string, unknow
       if (!allowed.has(item[field])) backupError(`${key}[${index}]의 ${field}가 백업에 없는 데이터를 참조합니다.`);
     }
   }
+  for (const [index, item] of (value.projects as Array<Record<string, unknown>>).entries()) {
+    if (item.defaultCategoryId && !categories.has(item.defaultCategoryId)) backupError(`projects[${index}].defaultCategoryId 참조가 복원할 백업에 없습니다.`);
+  }
   // Core links must not be silently detached during restore.
   for (const [index, item] of (value.todos as Array<Record<string, unknown>>).entries()) {
     for (const [field, allowed] of [["categoryId", categories], ["projectId", projects], ["milestoneId", milestones], ["parentTodoId", todos]] as const) {

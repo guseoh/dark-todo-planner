@@ -1,3 +1,4 @@
+import { inheritProjectCategory } from "../projectDefaultCategory";
 import { and, asc, desc, eq, like, max, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
@@ -161,6 +162,7 @@ todoRoutes.get("/todos", async (c) => {
 
 todoRoutes.post("/todos", async (c) => {
   const input = todoInputSchema.parse(await c.req.json()); const db = drizzle(c.env.DB); const userId = c.get("userId");
+  input.categoryId = await inheritProjectCategory(db, userId, input);
   if (input.categoryId) { const [category] = await db.select({ id: categories.id }).from(categories).where(and(eq(categories.id, input.categoryId), eq(categories.userId, userId))); if (!category) return c.json({ message: "카테고리를 찾을 수 없습니다." }, 400); }
   const linkError = await validatePlanningLinks(db, userId, input); if (linkError) return c.json({ message: linkError }, 400);
   const [maximum] = await db.select({ value: max(todos.order) }).from(todos).where(and(eq(todos.userId, userId), input.categoryId ? eq(todos.categoryId, input.categoryId) : sql`${todos.categoryId} IS NULL`)); const now = nowIso();

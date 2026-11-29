@@ -1,3 +1,4 @@
+import { inheritProjectCategory } from "../projectDefaultCategory";
 import { and, eq, max, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
@@ -51,6 +52,7 @@ offlineTodoRoutes.put("/offline/todos/:id", async (c) => {
     return c.json({ todo: (await serializeTodos(db, [existingById]))[0] });
   }
 
+  input.categoryId = await inheritProjectCategory(db, userId, input);
   const linkError = await validateLinks(db, userId, input);
   if (linkError) return c.json({ message: linkError }, 400);
 

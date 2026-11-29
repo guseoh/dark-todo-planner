@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { goals, memos, memoProjectLinks, memoTodoLinks, projects, todos } from "../db/schema";
 import { serializeGoal, serializeMemos } from "../serializers";
 import type { Bindings, Variables } from "../types";
-import { newId, nowIso, optional, pagination } from "../utils";
+import { newId, normalizeIcon, nowIso, optional, pagination } from "../utils";
 import { goalInputSchema, memoInputSchema, memoLinksInputSchema } from "../validation";
 
 export const contentRoutes = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -40,13 +40,13 @@ contentRoutes.get("/memos/:id", async (c) => {
 });
 contentRoutes.post("/memos", async (c) => {
   const input = memoInputSchema.parse(await c.req.json()); const db = drizzle(c.env.DB); const now = nowIso();
-  const row = { id: newId(), userId: c.get("userId"), title: optional(input.title), content: input.content, color: optional(input.color), pinned: input.pinned || false, createdAt: now, updatedAt: now };
+  const row = { id: newId(), userId: c.get("userId"), title: optional(input.title), content: input.content, color: optional(input.color), icon: normalizeIcon(input.icon), pinned: input.pinned || false, createdAt: now, updatedAt: now };
   await db.insert(memos).values(row); return c.json({ memo: (await serializeMemos(db, [row]))[0] }, 201);
 });
 contentRoutes.put("/memos/:id", async (c) => {
   const input = memoInputSchema.parse(await c.req.json()); const db = drizzle(c.env.DB); const id = c.req.param("id"), userId = c.get("userId");
   const [existing] = await db.select().from(memos).where(and(eq(memos.id, id), eq(memos.userId, userId))).limit(1); if (!existing) return c.json({ message: "메모를 찾을 수 없습니다." }, 404);
-  await db.update(memos).set({ title: optional(input.title), content: input.content, color: optional(input.color), pinned: input.pinned ?? existing.pinned, updatedAt: nowIso() }).where(eq(memos.id, id));
+  await db.update(memos).set({ title: optional(input.title), content: input.content, color: optional(input.color), icon: input.icon === undefined ? existing.icon : normalizeIcon(input.icon), pinned: input.pinned ?? existing.pinned, updatedAt: nowIso() }).where(eq(memos.id, id));
   const [row] = await db.select().from(memos).where(eq(memos.id, id)); return c.json({ memo: (await serializeMemos(db, [row]))[0] });
 });
 contentRoutes.put("/memos/:id/links", async (c) => {

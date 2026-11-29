@@ -4,6 +4,7 @@ export type Memo = {
   title?: string;
   content: string;
   color?: string;
+  icon?: string;
   pinned: boolean;
   todoIds: string[];
   projectIds: string[];
@@ -15,6 +16,7 @@ export type MemoInput = {
   title?: string;
   content: string;
   color?: string;
+  icon?: string;
   pinned?: boolean;
 };
 
