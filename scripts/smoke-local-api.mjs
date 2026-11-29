@@ -43,6 +43,8 @@ for (const path of ["/", "/app.webmanifest", "/assets/missing.js"]) {
   expectStatus(await request(path), 404, `API-only Worker must not serve a web frontend: ${path}`);
 }
 expectStatus(await request("/api/todos"), 401, "Unauthorized Todo list");
+expectStatus(await request("/api/discord-report/preview"), 401, "Unauthenticated report preview");
+expectStatus(await request("/api/discord-report/test", "POST"), 401, "Unauthenticated report test");
 const anonymousBoot = await request("/api/bootstrap?date=2026-10-08");
 assert.deepEqual(anonymousBoot.data.data ?? {}, {}, "Bootstrap must not return data without a session.");
 const login = await request("/api/auth/login", "POST", { username: process.env.SMOKE_USERNAME, password: process.env.SMOKE_PASSWORD });
@@ -75,6 +77,16 @@ try {
   assert.equal(offlineInherited.categoryId, defaultCategory.id);
   const overridden = expectStatus(await request("/api/todos", "POST", { ...input, title: "Explicit category", projectId: entityProject.id, categoryId: explicitCategory.id }), 201, "Explicit category wins").todo;
   assert.equal(overridden.categoryId, explicitCategory.id);
+  const routineList = expectStatus(await request("/api/routines", "POST", { name: "Integrated QA routine", items: [
+    { title: "Routine inherited default", projectId: entityProject.id },
+    { title: "Routine explicit category", projectId: entityProject.id, categoryId: explicitCategory.id },
+  ] }), 201, "Create routine with category overrides").routines;
+  const routineId = routineList.find(routine => routine.name === "Integrated QA routine").id;
+  expectStatus(await request("/api/routines/" + routineId + "/run", "POST", { targetDate: today }), 201, "Run routine with project category");
+  expectStatus(await request("/api/routines/" + routineId + "/run", "POST", { targetDate: today }), 409, "Reject duplicate routine run");
+  const routineTodos = expectStatus(await request("/api/todos?projectId=" + entityProject.id + "&limit=100"), 200, "Read routine Todos").todos;
+  assert.equal(routineTodos.find(todo => todo.title === "Routine inherited default").categoryId, defaultCategory.id);
+  assert.equal(routineTodos.find(todo => todo.title === "Routine explicit category").categoryId, explicitCategory.id);
   const entityMemo = expectStatus(await request("/api/memos", "POST", { title: "Phase 2 memo", content: "memo icon", color: "#6366f1", icon: "lucide:BookOpen" }), 201, "Create memo icon").memo;
   assert.equal(entityMemo.icon, "lucide:BookOpen");
   expectStatus(await request("/api/memos/" + entityMemo.id, "PUT", { content: "legacy update" }), 200, "Legacy memo update preserves icon");

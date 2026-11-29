@@ -127,9 +127,13 @@ routineRoutes.post("/routines/:id/run", async (c) => {
   const existing = await c.env.DB.prepare("SELECT id FROM routine_runs WHERE routine_id = ? AND target_date = ? LIMIT 1").bind(id, targetDate).first<{ id: string }>();
   if (existing) return c.json({ message: "이 루틴은 해당 날짜에 이미 생성했습니다." }, 409);
   const items = await c.env.DB.prepare(`
-    SELECT title, priority, project_id AS projectId, category_id AS categoryId
-    FROM routine_template_items WHERE routine_id = ? ORDER BY sort_order ASC, created_at ASC
-  `).bind(id).all<{ title: string; priority: "LOW" | "MEDIUM" | "HIGH"; projectId: string | null; categoryId: string | null }>();
+    SELECT i.title, i.priority, i.project_id AS projectId,
+      COALESCE(i.category_id, c.id) AS categoryId
+    FROM routine_template_items i
+    LEFT JOIN projects p ON p.id = i.project_id AND p.user_id = ?
+    LEFT JOIN categories c ON c.id = p.default_category_id AND c.user_id = p.user_id
+    WHERE i.routine_id = ? ORDER BY i.sort_order ASC, i.created_at ASC
+  `).bind(userId, id).all<{ title: string; priority: "LOW" | "MEDIUM" | "HIGH"; projectId: string | null; categoryId: string | null }>();
   if (!items.results.length) return c.json({ message: "루틴에 생성할 항목이 없습니다." }, 409);
   const maximum = await c.env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS value FROM todos WHERE user_id = ?").bind(userId).first<{ value: number }>();
   const now = nowIso();

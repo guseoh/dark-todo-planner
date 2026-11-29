@@ -23,7 +23,7 @@ npx wrangler secret put DISCORD_WEBHOOK_URL --env production
 
 ## 중복 및 실패
 
-기존 `notification_send_records`의 planner date/provider 고유 제약을 유지합니다. 정기 및 테스트 claim은 분리합니다. 전송 실패 시 claim을 제거하고, Discord 수락 후 기록 실패 시 claim을 유지합니다. 네트워크 응답 유실로 실제 전송 여부가 불확실할 수 있으며, 정기 cron은 해당 시각 슬롯 외 자동 재시도하지 않습니다. 발송 시각 변경은 이미 발송된 planner date에 두 번째 정기 리포트를 만들지 않습니다. 개별 Todo 예약 발송은 기존 경로를 유지합니다.
+기존 `notification_send_records`의 planner date/provider 고유 제약을 유지합니다. 정기 및 테스트 claim은 분리합니다. 명확한 HTTP 거절(예: 429)은 claim을 제거합니다. 네트워크 오류·타임아웃·HTTP 408/5xx처럼 전달 여부가 불확실한 경우 `delivery-unknown`으로 claim을 유지합니다. Discord 수락 후 기록 실패도 claim을 유지합니다. 정기 cron은 해당 시각 슬롯 외 자동 재시도하지 않습니다. 발송 시각 변경은 이미 발송된 planner date에 두 번째 정기 리포트를 만들지 않습니다. 개별 Todo 예약 발송은 기존 경로를 유지합니다.
 
 Webhook 누락 시 건너뛰고, 실패 로그와 응답에는 Secret 및 Discord 응답 본문을 노출하지 않습니다.
 
