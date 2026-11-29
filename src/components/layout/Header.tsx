@@ -28,7 +28,7 @@ export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearc
             </div>
             <h1 className="truncate text-base font-bold text-ink-100">Tern</h1>
           </div>
-          <HeaderTimer />
+          <HeaderTimer activeView={activeView} />
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2">
           {storageStatus === "offline" ? (

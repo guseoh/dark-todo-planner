@@ -26,7 +26,10 @@ export function QuickSnoozeMenu({ todo }: { todo: Todo }) {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
+        setOpen(false);
+        if (rootRef.current?.contains(document.activeElement)) rootRef.current.querySelector<HTMLElement>("button")?.focus();
+      }
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);

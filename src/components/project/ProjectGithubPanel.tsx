@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, GitPullRequest, CircleDot, RefreshCw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal } from "../common/Modal";
-import { api } from "../../lib/api/client";
+import { api, ApiError } from "../../lib/api/client";
 import type { Project } from "../../types/project";
 import type { Todo, TodoInput } from "../../types/todo";
 
@@ -43,6 +43,8 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
   const [loadedKey, setLoadedKey] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | undefined>();
+  const [retryAfter, setRetryAfter] = useState<number | undefined>();
   const [busy, setBusy] = useState(false);
   const applyingRef = useRef(false);
   const [actionError, setActionError] = useState("");
@@ -51,7 +53,7 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
   const key = `${repo ?? ""}:${kind}:${state}:${page}`;
   const result = snapshot?.key === key ? snapshot.result : null;
   useEffect(() => {
-    setSnapshot(previous => previous?.key === key ? previous : null); setLoadedKey(""); setError("");
+    setSnapshot(previous => previous?.key === key ? previous : null); setLoadedKey(""); setError(""); setErrorCode(undefined); setRetryAfter(undefined);
     setLoading(Boolean(repo));
     setLinkNumber(null); setTodoId(""); setActionError(""); setDetailItem(null);
     if (!repo) return;
@@ -59,7 +61,19 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
     const [owner, name] = repo.split("/");
     void api<Result>(`/api/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${kind}?state=${state}&page=${page}`, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) { setSnapshot({ key, result: data }); setLoadedKey(key); } })
-      .catch(cause => { if (!controller.signal.aborted) { setError(cause instanceof Error ? cause.message : "조회 실패"); setLoadedKey(key); } })
+      .catch(cause => {
+        if (controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : "조회 실패");
+        if (cause instanceof ApiError) {
+          setErrorCode(cause.code);
+          setRetryAfter(cause.retryAfter);
+          // Do not keep authenticated data if access may have been revoked.
+          if (cause.status === 401 || ["AUTHENTICATION_FAILED", "ACCESS_DENIED", "REPOSITORY_NOT_FOUND"].includes(cause.code ?? "")) {
+            setSnapshot(previous => previous?.result.authenticated ? null : previous);
+          }
+        }
+        setLoadedKey(key);
+      })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [repo, kind, state, page, refresh, key]);
@@ -88,7 +102,7 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
       <button type="button" className="btn-secondary text-xs" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={14} />새로고침</button>
     </div>
     <p className="text-xs text-ui-muted">{result?.authenticated ? "인증된 읽기 전용 조회" : "공개 읽기 전용 조회"} · 페이지당 최대 100개 · 현재 페이지 검색{result?.limited ? " · 더 많은 항목이 있습니다" : ""}{result ? ` · 조회 ${new Date(result.fetchedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}${result.authenticated ? "" : " (최대 90초 캐시)"}` : ""}</p>
-    {error && loadedKey === key ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
+    {error && loadedKey === key ? <p role="alert" className="text-xs text-danger">{error}{errorCode ? ` (${errorCode})` : ""}{retryAfter !== undefined ? ` · 다시 시도 가능까지 약 ${retryAfter}초` : ""}</p> : null}
     {loading || loadedKey !== key ? <p role="status" className="text-xs text-ui-muted">{result ? "GitHub 새로고침 중…" : "GitHub 조회 중…"}</p> : null}
     {error && loadedKey === key && result ? <p className="text-xs text-ui-muted">이전 조회 결과입니다. 최신 상태는 확인되지 않았습니다.</p> : null}
     {actionError ? <p role="alert" className="text-xs text-danger">{actionError}</p> : null}
@@ -110,7 +124,7 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
       </div> : null}
     </div>; })}
     <div className="flex items-center justify-end gap-2"><button type="button" className="btn-secondary text-xs" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>이전</button><span className="text-xs text-ui-muted">{page} 페이지</span><button type="button" className="btn-secondary text-xs" disabled={loadedKey !== key || !result?.limited || page >= 20} onClick={() => setPage(value => value + 1)}>다음</button></div>
-    {detailItem && kind === "pulls" ? <PullRequestDetails repo={repo} item={detailItem} onClose={() => setDetailItem(null)} /> : null}
+    {detailItem && loadedKey === key && kind === "pulls" ? <PullRequestDetails repo={repo} item={detailItem} onClose={() => setDetailItem(null)} /> : null}
     {loadedKey === key && result && !visible.length ? <p className="py-4 text-xs text-ui-muted">조회된 항목이 없습니다.</p> : null}
   </section>;
 }
