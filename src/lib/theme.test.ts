@@ -57,7 +57,11 @@ describe("V4 light/dark neutral black design tokens", () => {
     expect(css).toContain("--success: #147553;");
     expect(css).not.toContain("#8fb9a3");
     expect(css).toContain(".today-header__status");
-    expect(css).toContain(".today-page.page-shell");
+    expect(css).toContain(".page-shell:is(.today-page,.all-todos-page,.project-page,.calendar-page,.memo-page)");
+    expect(css).toContain('.today-workspace[data-rail-docked="true"]');
+    expect(css).toContain("grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 320px);");
+    expect(css).toContain(".today-right-sidebar[hidden] { display: none; }");
+    expect(css).not.toContain("grid-template-columns: minmax(0, 720px) 240px;");
     expect(css).not.toContain(".today-overview__stat");
     expect(css).toContain(".today-composer");
     expect(css).toContain(".todo-composer-form__chips");

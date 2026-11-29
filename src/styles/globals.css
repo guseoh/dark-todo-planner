@@ -1710,7 +1710,6 @@ button:disabled {
 .app-nav-button:not([aria-current="page"]) { color: var(--text-secondary); }
 
 /* Today: the existing review is visible before tasks, without a red alarm strip. */
-.today-page .today-workspace { gap: .65rem; }
 .today-page .today-digest {
   margin-top: 0; padding: .15rem 0 .65rem;
   border-top: 0; border-bottom: 1px solid var(--ui-divider);
@@ -1902,7 +1901,6 @@ button:disabled {
 }
 .app-topbar .app-quick-add-button:hover { border-color: var(--ui-focus); }
 /* Today: content gets real desktop width without becoming another dashboard. */
-.today-page .today-workspace { gap: 1rem; }
 .today-page .today-header { padding-bottom: .8rem; border-bottom-color: var(--ui-divider); }
 .today-page .today-task-section { width: 100%; }
 .today-page .todo-row--today:hover, .all-todos-page .todo-row:hover {
@@ -2032,11 +2030,6 @@ button:disabled {
   padding: .15rem .4rem;
 }
 .today-page .todo-composer-form--inline .todo-composer-form__input { min-height: 42px; }
-.today-page .today-planning-panel {
-  border-left: 1px solid var(--ui-divider);
-  min-width: 0;
-  padding: .15rem 0 1rem clamp(1rem, 2vw, 1.7rem);
-}
 .today-page .today-planning-panel__header { padding-bottom: 1.2rem; }
 .today-page .today-planning-panel__header h2 { font-size: 1rem; color: var(--text-primary); font-weight: 650; }
 .today-page .today-planning-panel__header p { font-size: .8rem; color: var(--text-secondary); margin-top: .35rem; line-height: 1.6; }
@@ -2082,7 +2075,7 @@ button:disabled {
   .today-page .today-focus-toggle { display: none; }
 }
 
-/* Desktop utility V3: an intentional width for each activity, not the monitor. */
+/* Preserve a readable measure for rendered Markdown. */
 .scratchpad-workspace .scratchpad-rendered-preview { max-width: 780px; }
 .today-page .today-plan-toggle {
   display: inline-flex; align-items: center; gap: .45rem; min-height: 34px;
