@@ -1,3 +1,5 @@
+import { IconPicker } from "../components/common/IconPicker";
+import { IconRenderer } from "../components/common/IconRenderer";
 import { Modal } from "../components/common/Modal";
 import { entityColors, getEntityColor } from "../lib/entityColor";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -111,7 +113,7 @@ export function ProjectPage({
   const availableIds = projects.map((project) => project.id);
   const openedProjects = opened.flatMap((id) => {
     const project = projects.find((item) => item.id === id);
-    return project ? [{ id, title: project.name, color: getEntityColor(project, projects) }] : [];
+    return project ? [{ id, title: project.name, color: getEntityColor(project, projects), icon: project.icon }] : [];
   });
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [newName, setNewName] = useState("");
@@ -122,6 +124,9 @@ export function ProjectPage({
   const [projectDescription, setProjectDescription] = useState("");
   const [projectStartDate, setProjectStartDate] = useState("");
   const [projectColor, setProjectColor] = useState("");
+  const [projectIcon, setProjectIcon] = useState("");
+  const [projectCategory, setProjectCategory] = useState("");
+  const [newCategory, setNewCategory] = useState("");
   const [resourceLabel, setResourceLabel] = useState("");
   const [resourceUrl, setResourceUrl] = useState("");
   const [resourceError, setResourceError] = useState("");
@@ -159,6 +164,7 @@ export function ProjectPage({
 
     const created = await onAddProject({
       name: newName.trim(),
+      defaultCategoryId: newCategory || null,
       status: "ACTIVE",
       resources: [],
     });
@@ -166,6 +172,7 @@ export function ProjectPage({
 
     setSelectedId(created.id);
     setNewName("");
+    setNewCategory("");
     setShowCreateProject(false);
     setShowArchived(false);
   };
@@ -192,6 +199,8 @@ export function ProjectPage({
     setProjectDescription(selected.description || "");
     setProjectStartDate(selected.startDate || "");
     setProjectColor(selected.color || "");
+    setProjectIcon(selected.icon || "");
+    setProjectCategory(selected.defaultCategoryId || "");
     setEditingProject(true);
   };
 
@@ -204,6 +213,8 @@ export function ProjectPage({
       description: projectDescription.trim() || undefined,
       startDate: projectStartDate || undefined,
       color: projectColor,
+      icon: projectIcon,
+      defaultCategoryId: projectCategory || null,
     });
     if (updated) setEditingProject(false);
   };
@@ -286,6 +297,7 @@ export function ProjectPage({
       {showCreateProject && !showArchived ? (
         <form className="grid gap-2 border-b border-ui-divider py-4 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={createProject}>
           <input className="field" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="새 프로젝트 이름" autoFocus />
+          <label className="text-xs text-ui-muted">기본 카테고리<select className="field" value={newCategory} onChange={event => setNewCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
           <button className="btn-secondary" type="submit" disabled={!newName.trim()}><Plus size={16} />추가</button>
         </form>
       ) : null}
@@ -301,6 +313,7 @@ export function ProjectPage({
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  <IconRenderer icon={selected.icon} color={getEntityColor(selected, projects)} name={selected.name} className={selected.icon ? "h-6 w-6 border-0 bg-transparent" : "h-3 w-3"} />
                   <h2 className="min-w-0 text-xl font-semibold tracking-tight text-ui-text">
                     {selected.name}
                   </h2>
@@ -325,7 +338,7 @@ export function ProjectPage({
                     const menu = event.currentTarget.closest("details");
                     if (menu) menu.open = false;
                   }}>
-                    {!selected.archived ? <button type="button" onClick={beginProjectEdit}><Pencil size={15} />정보 및 색상 수정</button> : null}
+                    {!selected.archived ? <button type="button" onClick={beginProjectEdit}><Pencil size={15} />정보·아이콘·카테고리 수정</button> : null}
                     <button type="button" onClick={() => onOpenProjectTodos(selected.id)}>전체 할 일에서 보기</button>
                     <button type="button" onClick={() => setProjectDialog("resources")}>자료 링크</button>
                     <button type="button" onClick={() => setProjectDialog("milestones")}>마일스톤 관리</button>
@@ -365,6 +378,8 @@ export function ProjectPage({
                   </div>
                   <input className="field mt-1" aria-label="직접 색상 입력" placeholder="자동 색상" value={projectColor} onChange={(event) => setProjectColor(event.target.value)} maxLength={20} />
                 </fieldset>
+                <fieldset className="min-w-0 text-xs font-semibold text-ink-400"><legend>아이콘</legend><IconPicker value={projectIcon} onChange={setProjectIcon} color={getEntityColor({ ...selected, color: projectColor }, projects)} name={projectName} /></fieldset>
+                <label className="text-xs font-semibold text-ink-400">기본 카테고리<select className="field mt-1.5" value={projectCategory} onChange={event => setProjectCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select><span className="mt-1 block text-ui-muted">새 Todo에만 적용됩니다. 기존 작업은 유지합니다.</span></label>
                 <label className="text-xs font-semibold text-ink-400">시작일<input className="field mt-1.5" type="date" value={projectStartDate} onChange={(event) => setProjectStartDate(event.target.value)} /></label>
                 <label className="text-xs font-semibold text-ink-400 lg:col-span-2">설명<textarea className="field mt-1.5 min-h-24 resize-y" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} maxLength={1000} placeholder="프로젝트의 목표와 범위를 짧게 기록하세요." /></label>
                 <div className="flex justify-end gap-2 lg:col-span-2">
@@ -503,7 +518,7 @@ export function ProjectPage({
           {visibleProjects.map((project) => (
             <button key={project.id} type="button" className="workspace-document-row" onClick={() => setSelectedId(project.id)}>
               <span className="workspace-document-row__name">
-                <span className="workspace-document-tab__dot" style={{ backgroundColor: getEntityColor(project, projects) }} aria-hidden="true" />
+                <IconRenderer icon={project.icon} color={getEntityColor(project, projects)} name={project.name} className={project.icon ? "h-5 w-5 border-0 bg-transparent" : "h-2 w-2"} />
                 {project.name}
               </span>
               <span className="text-xs text-ui-muted">{projectStatusLabel[project.status]}</span>

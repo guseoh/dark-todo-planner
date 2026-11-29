@@ -15,7 +15,7 @@ let sequence = 0;
 const id = () => `qa-created-${++sequence}`;
 const timestamp = () => new Date(now()).toISOString();
 const categories: Category[] = [{ id: "qa-study", userId: "qa", name: "Study", color: "#79a7f7", order: 0, createdAt: stamp, updatedAt: stamp }];
-const projects: Project[] = [{ id: "qa-project", name: "QA 프로젝트", resources: [{ id: "qa-resource", label: "GitHub 예시", url: "https://github.com/qa-example/demo" }], status: "ACTIVE", archived: false, order: 0, createdAt: stamp, updatedAt: stamp }];
+const projects: Project[] = [{ id: "qa-project", name: "QA 프로젝트", defaultCategoryId: "qa-study", icon: "lucide:Folder", resources: [{ id: "qa-resource", label: "GitHub 예시", url: "https://github.com/qa-example/demo" }], status: "ACTIVE", archived: false, order: 0, createdAt: stamp, updatedAt: stamp }];
 const todos: Todo[] = [
   { id: "qa-todo-1", title: "디자인 검증", categoryId: "qa-study", projectId: "qa-project", category: categories[0], date: day, planningState: "SCHEDULED", workflowStatus: "TODO", priority: "HIGH", completed: false, archived: false, createdAt: stamp, updatedAt: stamp, order: 0 },
   { id: "qa-todo-2", title: "프로젝트 상태 확인", projectId: "qa-project", date: day, planningState: "SCHEDULED", workflowStatus: "IN_PROGRESS", priority: "MEDIUM", completed: false, archived: false, createdAt: stamp, updatedAt: stamp, order: 1 },
@@ -74,8 +74,8 @@ return async (input, init) => {
   const buildTodo = (todoId: string, existing?: Todo): Todo | null => {
     if (typeof body.title !== "string" || !body.title.trim()) return null;
     const status = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"].includes(String(body.workflowStatus)) ? body.workflowStatus as Todo["workflowStatus"] : existing?.workflowStatus ?? "TODO";
-    const categoryId = text(body.categoryId);
     const projectId = text(body.projectId);
+    const categoryId = text(body.categoryId) ?? (!existing ? projects.find(project => project.id === projectId)?.defaultCategoryId : undefined);
     if (categoryId && !categories.some(item => item.id === categoryId) || projectId && !projects.some(item => item.id === projectId)) return null;
     const parentTodoId = text(body.parentTodoId);
     if (existing && existing.projectId !== projectId && (existing.parentTodoId || todos.some(item => item.parentTodoId === existing.id))) return null;
@@ -163,7 +163,7 @@ return async (input, init) => {
     const existing = projects.find(item => item.id === key);
     if ((method === "POST" && !key) || (method === "PUT" && existing && !action)) {
       if (typeof body.name !== "string" || !body.name.trim()) return bad();
-      const project: Project = { ...existing, id: existing?.id ?? id(), name: body.name.trim(), description: text(body.description), color: text(body.color), startDate: text(body.startDate), resources: Array.isArray(body.resources) ? body.resources as Project["resources"] : existing?.resources ?? [], status: ["PLANNING", "ACTIVE", "ON_HOLD", "DONE"].includes(String(body.status)) ? body.status as Project["status"] : existing?.status ?? "ACTIVE", archived: existing?.archived ?? false, order: existing?.order ?? projects.length, createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
+      const project: Project = { ...existing, id: existing?.id ?? id(), name: body.name.trim(), description: text(body.description), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), defaultCategoryId: body.defaultCategoryId === undefined ? existing?.defaultCategoryId : text(body.defaultCategoryId), startDate: text(body.startDate), resources: Array.isArray(body.resources) ? body.resources as Project["resources"] : existing?.resources ?? [], status: ["PLANNING", "ACTIVE", "ON_HOLD", "DONE"].includes(String(body.status)) ? body.status as Project["status"] : existing?.status ?? "ACTIVE", archived: existing?.archived ?? false, order: existing?.order ?? projects.length, createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
       upsert(projects, project); return json({ project }, existing ? 200 : 201);
     }
     if (method === "PATCH" && existing && ["archive", "unarchive"].includes(action)) { existing.archived = action === "archive"; return json({ project: existing }); }
@@ -172,7 +172,7 @@ return async (input, init) => {
     const existing = memos.find(item => item.id === key);
     if ((method === "POST" && !key) || (method === "PUT" && existing && !action)) {
       if (typeof body.content !== "string") return bad();
-      const memo: Memo = { ...existing, id: existing?.id ?? id(), content: body.content, title: text(body.title), color: text(body.color), pinned: typeof body.pinned === "boolean" ? body.pinned : existing?.pinned ?? false, todoIds: existing?.todoIds ?? [], projectIds: existing?.projectIds ?? [], createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
+      const memo: Memo = { ...existing, id: existing?.id ?? id(), content: body.content, title: text(body.title), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), pinned: typeof body.pinned === "boolean" ? body.pinned : existing?.pinned ?? false, todoIds: existing?.todoIds ?? [], projectIds: existing?.projectIds ?? [], createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
       upsert(memos, memo); return json({ memo }, existing ? 200 : 201);
     }
     if (method === "PUT" && existing && action === "links") {

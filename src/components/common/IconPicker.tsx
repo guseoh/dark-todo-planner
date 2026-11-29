@@ -1,4 +1,4 @@
-import { ClipboardEvent, useEffect, useMemo, useState } from "react";
+import { ClipboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Search, X } from "lucide-react";
 import { CATEGORY_ICON_MAX_BYTES, normalizeCategoryIcon } from "../../lib/categoryIcon";
 import { IconRenderer, lucideIconMap, type LucideIconName } from "./IconRenderer";
@@ -105,6 +105,19 @@ const iconLabels: Record<LucideIconName, string> = {
 
 export function IconPicker({ value, onChange, color = "#6366f1", name }: IconPickerProps) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      setOpen(false);
+      if (rootRef.current?.contains(document.activeElement)) rootRef.current.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape); };
+  }, [open]);
   const [tab, setTab] = useState<Tab>("emoji");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState(value);
@@ -164,9 +177,9 @@ export function IconPicker({ value, onChange, color = "#6366f1", name }: IconPic
   };
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-secondary min-h-10 px-3 py-1.5 text-sm" onClick={() => setOpen((current) => !current)}>
+        <button type="button" className="btn-secondary min-h-10 px-3 py-1.5 text-sm" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
           <IconRenderer icon={value} color={color} name={name || "아이콘"} className="h-6 w-6" fallback="box" />
           아이콘 선택
         </button>

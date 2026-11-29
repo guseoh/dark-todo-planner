@@ -1,3 +1,4 @@
+import type { TodoInput } from "../types/todo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onRevalidated } from "../lib/api/bootstrap";
 import { markStartup } from "../lib/perf";
@@ -37,6 +38,10 @@ export function usePlannerData() {
   const memosState = useMemos();
   const projectsState = useProjects();
   const settingsState = usePlannerSettings();
+  const addTodo = useCallback((input: TodoInput) => {
+    const categoryId = projectsState.projects.find(project => project.id === input.projectId)?.defaultCategoryId;
+    return todosState.addTodo({ ...input, categoryId: input.categoryId || (categoriesState.categories.some(category => category.id === categoryId) ? categoryId : undefined) });
+  }, [todosState.addTodo, projectsState.projects, categoriesState.categories]);
 
   const [loading, setLoading] = useState(true);
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -168,12 +173,14 @@ export function usePlannerData() {
       }
       await categoriesState.deleteCategory(id, "moveTodos");
       todosState.removeCategoryFromTodos(id, "deleteTodos");
+      await projectsState.loadProjectList();
       return;
     }
 
     await categoriesState.deleteCategory(id, "moveTodos");
     todosState.removeCategoryFromTodos(id, "moveTodos");
-  }, [categoriesState.deleteCategory, todosState.allTodos, todosState.deleteTodos, todosState.removeCategoryFromTodos]);
+    await projectsState.loadProjectList();
+  }, [categoriesState.deleteCategory, todosState.allTodos, todosState.deleteTodos, todosState.removeCategoryFromTodos, projectsState.loadProjectList]);
 
   const reorderCategories = useCallback(async (ids: string[]) => {
     await categoriesState.reorderCategories(ids);
@@ -238,7 +245,7 @@ export function usePlannerData() {
     loadAll,
     loadTodos: todosState.loadTodos,
     ensureDeferredData: loadDeferredData,
-    addTodo: todosState.addTodo,
+    addTodo,
     updateTodo: todosState.updateTodo,
     reorderTodos: todosState.reorderTodos,
     deleteTodo: todosState.deleteTodo,

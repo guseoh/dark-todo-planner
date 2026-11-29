@@ -1,3 +1,5 @@
+import { IconPicker } from "../components/common/IconPicker";
+import { IconRenderer } from "../components/common/IconRenderer";
 import { FormEvent, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { WorkspaceTabs } from "../components/layout/WorkspaceTabs";
 import { useWorkspaceTabs } from "../hooks/useWorkspaceTabs";
@@ -40,7 +42,7 @@ const memoAccentStyle = (color?: string | null): CSSProperties =>
 // Existing unknown but valid colors are not normalized or silently replaced when editing.
 const resolveMemoColor = (color?: string | null) => safeMemoColor(color);
 
-type MemoDraft = { title: string; content: string; color: string; pinned: boolean; todoIds?: string[]; projectIds?: string[]; createdMemoId?: string; savedAt: number };
+type MemoDraft = { title: string; content: string; color: string; icon?: string; pinned: boolean; todoIds?: string[]; projectIds?: string[]; createdMemoId?: string; savedAt: number };
 
 const readDraft = (key: string, initial?: Memo): MemoDraft | null => {
   try {
@@ -49,7 +51,7 @@ const readDraft = (key: string, initial?: Memo): MemoDraft | null => {
     const draft = JSON.parse(raw) as MemoDraft;
     if (!draft || typeof draft.savedAt !== "number") return null;
     // A partial server save can be newer than a still-needed draft.
-    if (initial && draft.title === (initial.title ?? "") && draft.content === initial.content && draft.color === resolveMemoColor(initial.color) && draft.pinned === initial.pinned && JSON.stringify(draft.todoIds ?? []) === JSON.stringify(initial.todoIds ?? []) && JSON.stringify(draft.projectIds ?? []) === JSON.stringify(initial.projectIds ?? [])) return null;
+    if (initial && draft.title === (initial.title ?? "") && draft.content === initial.content && draft.color === resolveMemoColor(initial.color) && (draft.icon ?? initial.icon ?? "") === (initial.icon ?? "") && draft.pinned === initial.pinned && JSON.stringify(draft.todoIds ?? []) === JSON.stringify(initial.todoIds ?? []) && JSON.stringify(draft.projectIds ?? []) === JSON.stringify(initial.projectIds ?? [])) return null;
     return draft;
   } catch {
     return null;
@@ -85,6 +87,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
   const [title, setTitle] = useState(initialDraft?.title ?? initial?.title ?? "");
   const [content, setContent] = useState(initialDraft?.content ?? initial?.content ?? "");
   const [color, setColor] = useState(resolveMemoColor(initialDraft?.color ?? initial?.color));
+  const [memoIcon, setMemoIcon] = useState(initialDraft?.icon ?? initial?.icon ?? "");
   // Keep the document header and list color in sync with the unsaved form color.
   // Persistence still requires the existing explicit Save action.
   useEffect(() => {
@@ -100,7 +103,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
   const [draftError, setDraftError] = useState("");
   const draftVersionRef = useRef(0);
   const lastDraftRef = useRef<MemoDraft | null>(null);
-  const baselineSignatureRef = useRef(JSON.stringify({ title, content, color, pinned, todoIds, projectIds }));
+  const baselineSignatureRef = useRef(JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds }));
   const changedSinceSaveRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const richEditorRef = useRef<RichMarkdownHandle | null>(null);
@@ -121,9 +124,9 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
 
   // An untouched document is not a pending draft. Save rapid unsaved changes
   // synchronously on note switch, even before the debounce interval expires.
-  const currentSignature = JSON.stringify({ title, content, color, pinned, todoIds, projectIds });
+  const currentSignature = JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds });
   changedSinceSaveRef.current = currentSignature !== baselineSignatureRef.current;
-  lastDraftRef.current = { title, content, color, pinned, todoIds, projectIds,
+  lastDraftRef.current = { title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
     createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now() };
   useEffect(() => {
     const flush = () => {
@@ -145,7 +148,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
     const timer = window.setTimeout(() => {
       if (version !== draftVersionRef.current) return;
       const draft: MemoDraft = {
-        title, content, color, pinned, todoIds, projectIds,
+        title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
         createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now(),
       };
       try {
@@ -159,7 +162,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
       }
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [color, content, draftKey, pinned, title, todoIds, projectIds]);
+  }, [color, content, draftKey, memoIcon, pinned, title, todoIds, projectIds]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -174,14 +177,14 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
     draftVersionRef.current += 1;
     try {
       const snapshot: MemoDraft = {
-        title, content, color, pinned, todoIds, projectIds,
+        title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
         createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now(),
       };
       localStorage.setItem(draftKey, JSON.stringify(snapshot));
       setDraftSavedAt(snapshot.savedAt);
     } catch { setDraftError("로컬 초안을 저장하지 못했습니다. 서버 저장 실패 시 창을 닫지 마세요."); }
     try {
-      const input: MemoInput = { title: title.trim() || undefined, content: contentValue, color, pinned };
+      const input: MemoInput = { title: title.trim() || undefined, content: contentValue, color, icon: memoIcon, pinned };
       const saved = !initial && createdMemoIdRef.current
         ? await onRetryCreatedMemo(createdMemoIdRef.current, input)
         : await onSubmit(input);
@@ -191,12 +194,12 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
         // A successful memo create followed by link failure must not create a duplicate.
         try {
           localStorage.setItem(draftKey, JSON.stringify({
-            title, content, color, pinned, todoIds, projectIds, createdMemoId: saved.id, savedAt: Date.now(),
+            title, content, color, icon: memoIcon, pinned, todoIds, projectIds, createdMemoId: saved.id, savedAt: Date.now(),
           } satisfies MemoDraft));
         } catch { /* Existing in-memory memo ID still protects this session. */ }
       }
       await onSaveLinks(saved.id, { todoIds, projectIds });
-      baselineSignatureRef.current = JSON.stringify({ title, content, color, pinned, todoIds, projectIds });
+      baselineSignatureRef.current = JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds });
       changedSinceSaveRef.current = false;
       draftVersionRef.current += 1;
       try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
@@ -210,7 +213,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
       // Keep its ID with the draft so retry updates, rather than creates.
       try {
         localStorage.setItem(draftKey, JSON.stringify({
-          title, content, color, pinned, todoIds, projectIds,
+          title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
           createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now(),
         } satisfies MemoDraft));
       } catch { setDraftError("브라우저 초안을 저장하지 못했습니다. 창을 닫지 말고 다시 시도해 주세요."); }
@@ -240,6 +243,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
             ) : null}
           </div>
         </fieldset>
+        <fieldset className="min-w-0"><legend className="text-xs font-semibold text-ink-400">메모 아이콘</legend><IconPicker value={memoIcon} onChange={setMemoIcon} color={memoDisplayColor(color)} name={title || "메모"} /></fieldset>
         <label className="flex min-h-9 items-center gap-2 px-2 text-xs font-semibold text-ink-300"><input type="checkbox" checked={pinned} disabled={isSubmitting} onChange={(event) => setPinned(event.target.checked)} className="h-4 w-4 accent-accent-500" />고정</label>
       </div>
 
@@ -370,6 +374,7 @@ const MemoCard = memo(function MemoCard({ memo, selected, colorPreview, onSelect
           <button type="button" className="memo-note__title-button" onClick={() => onSelect(memo)}
             aria-label={`${displayTitle} 열기`} aria-pressed={selected}>
             <span className="memo-note__title-line">
+              {memo.icon ? <IconRenderer icon={memo.icon} color={memoDisplayColor(colorPreview ?? memo.color)} name={displayTitle} className="h-5 w-5 border-0 bg-transparent" /> : null}
               {memo.pinned ? <Pin size={14} className="memo-note__pin" aria-label="고정된 메모" /> : null}
               <h3 className="memo-note__title" title={displayTitle}>{displayTitle}</h3>
             </span>
@@ -447,12 +452,12 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
   const { opened, activeId, closed, open: openTab, close: closeTab, showList, reopen, replace } = useWorkspaceTabs("memo");
   const creating = activeId === NEW_MEMO;
   const availableIds = [...memos.map((memo) => memo.id), NEW_MEMO];
-  const openedMemos = opened.flatMap((id) => {
-    if (id === NEW_MEMO) return [{ id, title: "새 메모" }];
-    const memo = memos.find((item) => item.id === id);
-    return memo ? [{ id, title: memoDisplayTitle(memo) }] : [];
-  });
   const [colorPreviews, setColorPreviews] = useState<Record<string, string>>({});
+  const openedMemos = opened.flatMap((id) => {
+    if (id === NEW_MEMO) return [{ id, title: "새 메모", color: memoDisplayColor(colorPreviews.new), icon: undefined }];
+    const memo = memos.find((item) => item.id === id);
+    return memo ? [{ id, title: memoDisplayTitle(memo), color: memoDisplayColor(colorPreviews[id] ?? memo.color), icon: memo.icon }] : [];
+  });
   const handleColorPreview = useCallback((id: string, nextColor: string) => {
     setColorPreviews((current) => current[id] === nextColor
       ? current : { ...current, [id]: nextColor });

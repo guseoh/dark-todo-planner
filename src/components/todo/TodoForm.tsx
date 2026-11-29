@@ -151,6 +151,9 @@ export function TodoForm({
     projects,
   });
 
+  const inheritedCategoryId = projects.find(project => project.id === (parsed.projectId ?? projectId))?.defaultCategoryId;
+  const effectiveCategoryId = (lockCategory ? categoryId : (parsed.categoryId ?? categoryId)) || (categories.some(category => category.id === inheritedCategoryId) ? inheritedCategoryId : undefined);
+
   const storeTemplates = (next: TodoTemplate[]) => {
     try { localStorage.setItem(TODO_TEMPLATE_KEY, JSON.stringify(next)); setTemplates(next); setTemplateNotice(""); return true; }
     catch { setTemplateNotice("템플릿을 저장하지 못했습니다."); return false; }
@@ -204,7 +207,7 @@ export function TodoForm({
 
     const input: TodoInput = {
       title: parsed.title,
-      categoryId: lockCategory ? (categoryId || undefined) : ((parsed.categoryId ?? categoryId) || undefined),
+      categoryId: effectiveCategoryId,
       projectId: (parsed.projectId ?? projectId) || undefined,
       memo,
       date: nextPlanningState === "SCHEDULED" ? nextDate : UNSCHEDULED_DATE,
