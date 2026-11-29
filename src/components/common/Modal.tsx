@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -7,7 +8,8 @@ type ModalProps = {
   description?: string;
   children: ReactNode;
   onClose: () => void;
-  size?: "md" | "lg";
+  size?: "sm" | "md" | "lg";
+  portal?: boolean;
   placement?: "center" | "right";
 };
 
@@ -30,8 +32,8 @@ const isVisible = (element: HTMLElement) =>
 const getVisibleFocusableElements = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)).filter(isVisible);
 
-export function Modal({ title, description, children, onClose, size = "md", placement = "center" }: ModalProps) {
-  const sizeClass = size === "lg" ? "max-w-3xl" : "max-w-xl";
+export function Modal({ title, description, children, onClose, size = "md", placement = "center", portal = false }: ModalProps) {
+  const sizeClass = size === "lg" ? "max-w-3xl" : size === "sm" ? "max-w-sm" : "max-w-xl";
   const sidePanel = placement === "right";
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -107,7 +109,7 @@ export function Modal({ title, description, children, onClose, size = "md", plac
     };
   }, []);
 
-  return (
+  const dialog = (
     <div className={`fixed inset-0 z-[80] flex overflow-y-auto bg-black/70 backdrop-blur-sm ${sidePanel ? "justify-end" : "items-center justify-center px-3 py-4 sm:px-4"}`}>
       <div
         ref={dialogRef}
@@ -116,7 +118,7 @@ export function Modal({ title, description, children, onClose, size = "md", plac
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`flex w-full flex-col overflow-hidden border border-ink-700/70 bg-ink-900 shadow-soft outline-none ${sidePanel ? "h-full max-h-full max-w-3xl rounded-l-xl rounded-r-none" : `max-h-[calc(100vh-2rem)] ${sizeClass} rounded-lg`}`}
+        className={`flex w-full flex-col overflow-hidden border border-ink-700/70 bg-ink-900 shadow-soft outline-none ${sidePanel ? `h-full max-h-full ${size === "sm" ? "max-w-sm" : "max-w-3xl"} rounded-l-xl rounded-r-none` : `max-h-[calc(100vh-2rem)] ${sizeClass} rounded-lg`}`}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink-700/60 px-4 py-3">
           <div className="min-w-0">
@@ -131,4 +133,5 @@ export function Modal({ title, description, children, onClose, size = "md", plac
       </div>
     </div>
   );
+  return portal && typeof document !== "undefined" ? createPortal(dialog, document.body) : dialog;
 }

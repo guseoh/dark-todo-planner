@@ -70,7 +70,7 @@ export function TodayPlanningRail({ todos, goals, dueSoonDays, onAddGoal, onUpda
   }, [todos]);
 
   return (
-    <aside className="today-desktop-rail" aria-label="오늘 계획">
+    <aside className="today-desktop-rail" aria-label="시간 및 주간 계획">
       <section aria-label="이번 주">
         <h2>이번 주</h2>
         <div className="grid grid-cols-7 gap-0.5 text-center text-xs">

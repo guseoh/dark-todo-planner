@@ -87,7 +87,7 @@ export function TodayTimeCard() {
         </ul>
       ) : !error && loaded ? <p className="mt-1 text-xs text-ui-muted">할 일의 ▶ 버튼을 눌러 측정을 시작하세요.</p> : null}
       {open ? (
-        <Modal title="하루 타임라인" description="새벽 3시부터 다음 날 새벽 3시까지입니다." size="lg" onClose={() => setOpen(false)}>
+        <Modal portal title="하루 타임라인" description="새벽 3시부터 다음 날 새벽 3시까지입니다." size="lg" onClose={() => setOpen(false)}>
           <DayTimeline date={today} categories={categories} />
         </Modal>
       ) : null}

@@ -322,7 +322,6 @@ button:disabled {
 
 @layer components {
   /* Today: prioritize the task list. Stats are contextual, not a dashboard. */
-  .today-page.page-shell { max-width: 880px; }
   .today-header {
     display: flex;
     flex-wrap: wrap;
@@ -944,7 +943,7 @@ button:disabled {
 /* G6.5: desktop memo density, semantic memo colors and safe scratchpad preview. */
 @layer components {
   /* G6.6 — flat editorial memo surfaces, no nested cards. */
-  .memo-page.page-shell { max-width: 1360px; --memo-sharp-radius: 2px; }
+  .memo-page.page-shell { --memo-sharp-radius: 2px; }
   .memo-page .page-header { padding-bottom: 1.05rem; }
   .memo-page .page-header h1 { font-size: 1.35rem; letter-spacing: -0.025em; }
   .app-topbar .ui-button { border-radius: 2px; }
@@ -1093,7 +1092,6 @@ button:disabled {
     outline-offset: 2px;
   }
   .memo-color-swatch:focus-visible { outline: 2px solid var(--info); outline-offset: 3px; }
-  .scratchpad-workspace { max-width: 1500px; }
   .scratchpad-compat-notice {
     padding: .4rem 1rem;
     border-bottom: 1px solid var(--ui-divider);
@@ -1424,10 +1422,6 @@ button:disabled {
   --editorial-divider: var(--ui-divider);
   --editorial-muted: var(--text-secondary);
 }
-.page-shell.all-todos-page { max-width: var(--editorial-column); }
-.page-shell.calendar-page { max-width: 1400px; }
-.page-shell.settings-page { max-width: 1024px; }
-.memo-page.page-shell { max-width: 1180px; }
 .page-shell .page-header { gap: .9rem 1.2rem; padding-bottom: 1rem; }
 .page-shell .page-header h1 { font-size: 1.4rem; line-height: 1.3; font-weight: 650; }
 .page-shell .page-header p { max-width: 62ch; font-size: .83rem; line-height: 1.55; }
@@ -1665,7 +1659,6 @@ button:disabled {
 .calendar-page .calendar-day:focus-within { outline: 1px solid var(--ui-focus); outline-offset: -1px; }
 
 /* A project is a workspace: compact its secondary information, not its controls. */
-.page-shell.project-page { max-width: 1320px; }
 .project-page > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
 .project-page .project-overview { padding-block: .55rem .8rem; }
 .project-page .project-overview__progress { margin-top: .65rem; }
@@ -1698,12 +1691,6 @@ button:disabled {
 .page-shell .page-header { padding-bottom: .95rem; }
 .page-shell .page-header h1 { letter-spacing: -.025em; }
 .page-shell .page-header p { color: var(--text-secondary); }
-.page-shell.all-todos-page, .page-shell.memo-page { max-width: var(--workspace-list-width); }
-.page-shell.calendar-page { max-width: var(--workspace-wide-width); }
-.page-shell.project-page { max-width: 1320px; }
-.page-shell.settings-page { max-width: var(--workspace-reading-width); }
-.page-shell.trash-page { max-width: var(--workspace-list-width); }
-.page-shell.today-page { max-width: 1000px; }
 .page-shell .page-tabs.page-tabs { column-gap: .3rem; }
 .page-shell .page-toolbar.page-toolbar { padding-block: .65rem; }
 .page-shell :is(.btn-secondary, .ui-button--secondary):focus-visible,
@@ -1898,11 +1885,6 @@ button:disabled {
   --workflow-blocked: #B14050;
   --workflow-done: #147553;
 }
-.page-shell.all-todos-page { max-width: 1320px; }
-.page-shell.project-page { max-width: 1510px; }
-.page-shell.calendar-page { max-width: 1510px; }
-.page-shell.memo-page { max-width: 1280px; }
-.page-shell.settings-page { max-width: 1060px; }
 .page-shell .page-header { padding-bottom: 1.15rem; border-bottom-color: var(--ui-divider); }
 .page-shell .page-header h1 { font-weight: 650; letter-spacing: -.028em; }
 .page-shell .page-header p { max-width: 70ch; }
@@ -1973,11 +1955,6 @@ button:disabled {
   background: color-mix(in srgb, var(--ui-surface) 72%, var(--ui-canvas));
 }
 .scratchpad-workspace .scratchpad-command-strip { border-bottom: 1px solid var(--ui-divider); }
-@media (max-width: 1100px) {
-  .page-shell.all-todos-page, .page-shell.project-page,
-  .page-shell.calendar-page,
-  .page-shell.memo-page, .page-shell.settings-page { max-width: 100%; }
-}
 @media (prefers-reduced-motion: reduce) {
   .project-kanban-column .project-kanban-card { transition: none; }
 }
@@ -2043,14 +2020,6 @@ button:disabled {
 }
 
 /* Today planning workspace: activity first, actionable review second. */
-.page-shell.today-page, .today-page.page-shell { max-width: 1260px; }
-.today-page .today-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 0.9fr);
-  align-items: start;
-  gap: clamp(1.25rem, 3.2vw, 2.5rem);
-}
-.today-page .today-workspace--single { grid-template-columns: minmax(0, 1fr); max-width: 870px; }
 .today-page .today-workspace__main { min-width: 0; }
 .today-page .today-task-section { min-width: 0; }
 .today-page .today-task-heading { padding-bottom: .4rem; }
@@ -2104,10 +2073,6 @@ button:disabled {
 .today-page .today-focus-toggle:hover { color: var(--warning); background: var(--ui-hover); }
 .today-page .today-focus-toggle.is-pinned { color: var(--warning); }
 .today-page .today-focus-toggle:disabled { opacity: .35; cursor: not-allowed; }
-@media (max-width: 1020px) {
-  .today-page .today-workspace { grid-template-columns: minmax(0,1fr); gap: 1.2rem; }
-  .today-page .today-planning-panel { border-left: 0; border-top: 1px solid var(--ui-divider); padding: 1.2rem 0; }
-}
 @media (prefers-reduced-motion: reduce) {
   .today-page .today-candidate__move { transition: none; }
 }
@@ -2118,21 +2083,7 @@ button:disabled {
 }
 
 /* Desktop utility V3: an intentional width for each activity, not the monitor. */
-.page-shell.today-page { max-width: 820px; }
-.page-shell.today-page.today-page--planning { max-width: 1260px; }
-.page-shell.all-todos-page { max-width: 1080px; }
-.page-shell.project-page, .page-shell.calendar-page { max-width: 1680px; }
-.page-shell.memo-page { max-width: 1100px; }
-.page-shell.settings-page { max-width: 920px; }
-.scratchpad-workspace { max-width: 920px; }
 .scratchpad-workspace .scratchpad-rendered-preview { max-width: 780px; }
-.today-page .today-workspace, .today-page .today-workspace--single {
-  display: grid; grid-template-columns: minmax(0, 1fr); max-width: none; gap: 1rem;
-}
-.today-page .today-workspace--planning {
-  grid-template-columns: minmax(0, 1.8fr) minmax(280px, .95fr);
-  gap: clamp(1.25rem, 3vw, 2.4rem);
-}
 .today-page .today-plan-toggle {
   display: inline-flex; align-items: center; gap: .45rem; min-height: 34px;
   padding: .28rem .65rem; border: 1px solid var(--border-default);
@@ -2147,29 +2098,8 @@ button:disabled {
   height: 32px; width: 32px; color: var(--text-secondary); border-radius: 3px;
 }
 .today-page .today-plan-close:hover { color: var(--text-primary); background: var(--ui-hover); }
-.today-page .today-planning-backdrop { display: none; }
 .today-page :is(.today-plan-toggle,.today-plan-close):focus-visible {
   outline: 2px solid var(--ui-focus); outline-offset: 2px;
-}
-/* Small desktop windows keep a collapsible icon rail, not bottom-phone navigation. */
-@media (max-width: 1099px) {
-  .today-page .today-workspace--planning { grid-template-columns: minmax(0, 1fr); }
-  .today-page .today-planning-backdrop {
-    display: block; position: fixed; inset: 3.5rem 0 0;
-    z-index: 30; background: rgb(0 0 0 / .46);
-  }
-  .today-page .today-planning-panel {
-    position: fixed; top: 3.5rem; bottom: 0; right: 0;
-    z-index: 31; width: min(420px, calc(100vw - 4.25rem));
-    overflow-y: auto; background: var(--ui-canvas);
-    border-left: 1px solid var(--border-default); border-top: 0;
-    box-shadow: -12px 0 30px rgb(0 0 0 / .23);
-    padding: 1.15rem 1.25rem 2rem;
-  }
-}
-@media (max-width: 639px) {
-  .today-page .today-planning-panel { width: min(420px, 100vw); bottom: 4rem; }
-  .page-shell.today-page { max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .today-page .today-plan-toggle { transition: none; }
@@ -2178,7 +2108,6 @@ button:disabled {
 /* Large memo windows: browse documents on the left, read on the right.
    Editing still uses the original draft-safe MemoForm and server contract. */
 @media (min-width: 1360px) {
-  .page-shell.memo-page.memo-page--reading { max-width: 1340px; }
   .memo-page .memo-workspace--split {
     display: grid; grid-template-columns: minmax(280px, .78fr) minmax(0, 1.25fr);
     align-items: start; gap: clamp(1.1rem, 2.4vw, 2rem);
@@ -2498,31 +2427,9 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 }
 
 
-.today-desktop-rail, .today-desktop-progress progress { display: none; }
+.today-desktop-progress progress { display: none; }
 
 @media (min-width: 1280px) {
-  .page-shell.today-page { max-width: 984px; }
-  .today-page .today-workspace {
-    max-width: none;
-    grid-template-columns: minmax(0, 720px) 240px;
-    gap: 24px;
-  }
-  .today-page .today-planning-panel {
-    position: fixed;
-    z-index: 31;
-    inset: 60px 0 0 auto;
-    width: 320px;
-    overflow-y: auto;
-    padding: 16px;
-    background: var(--app-bg);
-  }
-  .today-page .today-planning-backdrop {
-    display: block;
-    position: fixed;
-    z-index: 30;
-    inset: 60px 0 0;
-    background: rgb(0 0 0 / .35);
-  }
   .today-page .today-workspace__main > :not([hidden]) ~ :not([hidden]) { margin-top: 24px; }
   .today-page .today-header__identity { align-items: flex-start; flex-direction: column; gap: 4px; }
   .today-page .today-header__identity h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
@@ -2533,16 +2440,6 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
     accent-color: var(--accent);
     margin-top: 4px;
   }
-  .today-desktop-rail {
-    display: grid;
-    align-self: start;
-    gap: 24px;
-    min-width: 0;
-    padding-inline-start: 12px;
-    border-inline-start: 1px solid var(--ui-divider);
-  }
-  .today-desktop-rail h2 { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
-  .today-week-current { background: var(--accent); color: var(--app-bg); }
   .today-page .today-focus-list .todo-row { min-height: 44px; }
 }
 
@@ -2989,7 +2886,6 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 
 /* Tern memo workspace — compact navigation and one persistent writing surface.
    Existing per-note colors are used as accents, never a solid card background. */
-.page-shell.memo-page.memo-page--workspace { max-width: 1500px; }
 .memo-page .memo-workspace--editor {
   display: grid;
   grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
@@ -3315,26 +3211,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
-@media (min-width: 900px) and (max-width: 1279px) {
-  .today-page .today-workspace { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .today-page .today-desktop-rail {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.35rem;
-    border-top: 1px solid var(--ui-divider);
-    padding-top: 1.25rem;
-    margin-top: 1.5rem;
-  }
-}
 @media (max-width: 899px) {
-  .today-page .today-desktop-rail {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-    border-top: 1px solid var(--ui-divider);
-    padding-top: 1.25rem;
-    margin-top: 1.5rem;
-  }
   .today-page .today-overdue-banner__bulk-actions { right: auto; left: 0; }
 }
 
@@ -3383,7 +3260,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .memo-page .memo-workspace--tabs .memo-collections { width:100%; max-width:none; border-right:0; }
 .memo-page .memo-workspace--tabs .memo-note-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:0; }
 .memo-page .memo-workspace--tabs .memo-note { border:0; border-bottom:1px solid var(--ui-divider); border-radius:0; background:transparent; }
-.memo-page .memo-workspace--tabs .memo-document-pane { min-width:0; max-width:980px; width:100%; margin-inline:auto; border:0; }
+.memo-page .memo-workspace--tabs .memo-document-pane { min-width:0; width:100%; border:0; }
 .workspace-board-options { position:relative; }
 .workspace-board-options > summary { list-style:none; cursor:pointer; }
 .workspace-board-options > summary::-webkit-details-marker { display:none; }
@@ -3474,7 +3351,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .project-page .project-kanban-add.btn-secondary:hover { background:var(--ui-hover); color:var(--text-primary); }
 .project-page .project-kanban-empty { padding:10px 4px; text-align:left; line-height:1.5; }
 
-.memo-page .memo-workspace--tabs .memo-document-pane { max-width:880px; padding-inline:clamp(8px,2vw,22px); }
+.memo-page .memo-workspace--tabs .memo-document-pane { padding-inline:clamp(8px,2vw,22px); }
 .memo-page .memo-document-title-input { font-size:clamp(22px,2.5vw,30px); border-bottom-color:transparent; padding-block:6px 12px; }
 .memo-page .memo-document-title-input:hover { border-bottom-color:var(--ui-divider); }
 .memo-page .memo-document-title-input:focus-visible { border-bottom-color:var(--ui-focus); }
@@ -3544,31 +3421,6 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .project-page .project-v4-card__actions { transition: none; } }
 
-/* v0.4.1: Today planning opens as a right drawer at every desktop width, so the
-   button always has a visible effect (it used to render below the page at 1100–1279px). */
-.page-shell.today-page.today-page--planning { max-width: 820px; }
-.today-page .today-workspace--planning { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 1279px) {
-  .today-page .today-planning-backdrop {
-    display: block; position: fixed; inset: 3.5rem 0 0;
-    z-index: 30; background: rgb(0 0 0 / .46);
-  }
-  .today-page .today-planning-panel {
-    position: fixed; top: 3.5rem; bottom: 0; right: 0;
-    z-index: 31; width: min(420px, calc(100vw - 4.25rem));
-    overflow-y: auto; background: var(--ui-canvas);
-    border-left: 1px solid var(--border-default); border-top: 0;
-    box-shadow: -12px 0 30px rgb(0 0 0 / .23);
-    padding: 1.15rem 1.25rem 2rem;
-  }
-}
-@media (max-width: 639px) {
-  .today-page .today-planning-panel { width: min(420px, 100vw); bottom: 4rem; }
-}
-@media (min-width: 1280px) {
-  .page-shell.today-page.today-page--planning { max-width: 984px; }
-  .today-page .today-workspace--planning { grid-template-columns: minmax(0, 720px) 240px; }
-}
 .today-page .today-plan-toggle__badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px;
@@ -3593,3 +3445,60 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 
 /* v0.4.1: the edit dialog keeps 저장/취소 visible while its body scrolls. */
 .todo-edit-footer { box-shadow: 0 -10px 16px -14px rgb(0 0 0 / .6); }
+
+/* Phase 3: one width policy for working surfaces; settings/trash retain reading limits. */
+.page-shell:is(.today-page,.all-todos-page,.project-page,.calendar-page,.memo-page),
+.scratchpad-workspace { width: 100%; max-width: none; min-width: 0; }
+.page-shell.settings-page { max-width: 920px; }
+.page-shell.trash-page { max-width: var(--workspace-list-width); }
+
+/* Today: dock beside the task list on desktop, use the existing accessible
+   right Modal below 1100px. Collapsing the dock frees its entire column. */
+.today-page .today-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.today-page .today-right-sidebar[hidden] { display: none; }
+.today-page .today-right-sidebar {
+  position: sticky; top: calc(3.5rem + 12px);
+  display: flex; flex-direction: column; min-width: 0;
+  max-height: calc(100vh - 3.5rem - 24px);
+  border-inline-start: 1px solid var(--ui-divider);
+}
+.today-page .today-right-sidebar__heading {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 0 0 8px 12px; border-bottom: 1px solid var(--ui-divider);
+}
+.today-page .today-right-sidebar__heading h2 { font-size: 13px; font-weight: 650; color: var(--text-primary); }
+.today-page .today-right-sidebar__scroll {
+  min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+  padding: 12px 6px 12px 12px; scrollbar-width: thin;
+}
+.today-page .today-desktop-rail { display: grid; gap: 20px; min-width: 0; }
+.today-page .today-desktop-rail > * { min-width: 0; }
+.today-page .today-desktop-rail h2 { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.today-page .today-week-current { background: var(--accent); color: var(--app-bg); }
+@media (min-width: 1100px) {
+  .today-page .today-workspace[data-rail-docked="true"] {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 320px);
+  }
+}
+@media (max-width: 1099px) {
+  .today-page .today-rail-toggle span { display: none; }
+}
+/* Planning/review is a separate temporary drawer, not a third grid column. */
+.today-page .today-planning-backdrop {
+  display: block; position: fixed; inset: 3.5rem 0 0;
+  z-index: 30; background: rgb(0 0 0 / .46);
+}
+.today-page .today-planning-panel {
+  position: fixed; top: 3.5rem; bottom: 0; right: 0; z-index: 31;
+  width: min(420px, calc(100vw - 4.25rem)); overflow-y: auto;
+  background: var(--ui-canvas); border-inline-start: 1px solid var(--border-default);
+  box-shadow: -12px 0 30px rgb(0 0 0 / .23); padding: 1.15rem 1.25rem 2rem;
+}
+@media (max-width: 639px) {
+  .today-page .today-planning-panel { width: min(420px, 100vw); bottom: 4rem; }
+}
