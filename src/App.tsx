@@ -360,7 +360,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
         <div className="flex w-full items-start">
           <Sidebar activeView={activeView} onChangeView={changeView} onSearch={openSearch} />
-          <main className="min-w-0 flex-1 space-y-4 px-4 py-4 sm:px-5 lg:px-6 xl:px-8">
+          <main className="min-w-0 flex-1 space-y-4 px-3 py-3 sm:px-4 lg:px-5">
             {planner.loading && !planner.loadedOnce ? <LoadingState /> : null}
             {!planner.loading && planner.initialLoadError ? <ErrorState message={planner.initialLoadError} onRetry={planner.loadAll} /> : null}
             {planner.loadedOnce ? (

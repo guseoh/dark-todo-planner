@@ -1,10 +1,12 @@
 import { getEntityColor } from "../lib/entityColor";
 import { TodayPlanningRail } from "../components/today/TodayPlanningRail";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, GripVertical, MoonStar, PanelRightOpen, Settings2, X } from "lucide-react";
+import { ChevronDown, GripVertical, MoonStar, PanelRightClose, PanelRightOpen, Settings2, X } from "lucide-react";
+import { Modal } from "../components/common/Modal";
+import { isRightSidebarToggleShortcut } from "../lib/sidebarShortcut";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { IconRenderer } from "../components/common/IconRenderer";
@@ -123,12 +125,48 @@ export function TodayPage({
   const [planningTodoId, setPlanningTodoId] = useState<string | null>(null);
   const [planningError, setPlanningError] = useState("");
   const [planningOpen, setPlanningOpen] = useState(false);
+  const [wideWindow, setWideWindow] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1100px)").matches);
+  const [dockedRailOpen, setDockedRailOpen] = useState(() => {
+    try { return localStorage.getItem("dark-todo-planner:today-right-sidebar") !== "collapsed"; } catch { return true; }
+  });
+  const [drawerRailOpen, setDrawerRailOpen] = useState(false);
+  const railToggleRef = useRef<HTMLButtonElement>(null);
+  const railOpen = wideWindow ? dockedRailOpen : drawerRailOpen;
+  const toggleRail = () => {
+    if (wideWindow) setDockedRailOpen(open => !open);
+    else setDrawerRailOpen(open => !open);
+  };
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1100px)");
+    const sync = () => { setWideWindow(media.matches); setDrawerRailOpen(false); };
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem("dark-todo-planner:today-right-sidebar", dockedRailOpen ? "expanded" : "collapsed"); } catch { /* Preference is optional. */ }
+  }, [dockedRailOpen]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      const editing = target instanceof Element && Boolean(target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]"));
+      if (planningOpen || document.querySelector('[role="dialog"][aria-modal="true"]') || !isRightSidebarToggleShortcut(event, editing)) return;
+      event.preventDefault();
+      if (wideWindow) {
+        setDockedRailOpen(open => !open);
+        if (document.getElementById("today-right-sidebar")?.contains(document.activeElement)) railToggleRef.current?.focus();
+      } else setDrawerRailOpen(open => !open);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [wideWindow, planningOpen]);
+
   const [overdueBusy, setOverdueBusy] = useState<string | null>(null);
   const [overdueMessage, setOverdueMessage] = useState("");
   useEffect(() => {
     if (!planningOpen) return;
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPlanningOpen(false);
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) setPlanningOpen(false);
     };
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
@@ -256,7 +294,7 @@ export function TodayPage({
   };
 
   return (
-    <div className={`page-shell today-page ${planningOpen ? "today-page--planning" : ""}`}>
+    <div className="page-shell today-page">
       <header className="today-header">
         <div className="today-header__identity">
           <h1 className="xl:hidden">오늘</h1>
@@ -276,6 +314,13 @@ export function TodayPage({
               <progress aria-label="오늘 진행률" max={stats.todayTotal} value={stats.todayCompleted} />
             </div>
           ) : null}
+          <button ref={railToggleRef} type="button" className="today-plan-toggle today-rail-toggle"
+            aria-label={railOpen ? "오른쪽 사이드바 접기" : "오른쪽 사이드바 펼치기"}
+            aria-expanded={railOpen} aria-controls={wideWindow || drawerRailOpen ? "today-right-sidebar" : undefined}
+            title="시간·주간 사이드바 (Ctrl+Shift+B)" onClick={toggleRail}>
+            {railOpen ? <PanelRightClose size={15} aria-hidden="true" /> : <PanelRightOpen size={15} aria-hidden="true" />}
+            <span>사이드바</span>
+          </button>
           <button type="button" className="today-plan-toggle"
             aria-label={overdueTodos.length ? `오늘 계획하기, 지난 일정 ${overdueTodos.length}개` : "오늘 계획하기"}
             aria-expanded={planningOpen} aria-controls={planningOpen ? "today-plan-panel" : undefined}
@@ -298,8 +343,8 @@ export function TodayPage({
         </div>
       </header>
 
-      <div className={`today-workspace ${planningOpen ? "today-workspace--planning" : "today-workspace--single"}`}>
-        <main className="today-workspace__main min-w-0 space-y-3">
+      <div className="today-workspace" data-rail-docked={wideWindow && dockedRailOpen}>
+        <div className="today-workspace__main min-w-0 space-y-3">
           <section className="today-capture-section" aria-label="빠른 작업 입력">
             <div className="today-composer today-quick-capture">
               <TodoForm onAdd={onAdd} defaultDate={today} defaultCategoryId={inlineCategoryId}
@@ -425,8 +470,21 @@ export function TodayPage({
               </div>
             ) : null}
           </section>
-        </main>
-        <TodayPlanningRail {...rail} />
+        </div>
+        {wideWindow ? (
+          <div id="today-right-sidebar" className="today-right-sidebar" hidden={!dockedRailOpen}>
+            <div className="today-right-sidebar__heading">
+              <h2>시간 · 주간 계획</h2>
+              <button type="button" className="today-plan-close" aria-label="오른쪽 사이드바 접기"
+                onClick={() => { setDockedRailOpen(false); railToggleRef.current?.focus(); }}><PanelRightClose size={16} aria-hidden="true" /></button>
+            </div>
+            <div className="today-right-sidebar__scroll"><TodayPlanningRail {...rail} /></div>
+          </div>
+        ) : drawerRailOpen ? (
+          <Modal title="시간 · 주간 계획" size="sm" placement="right" onClose={() => setDrawerRailOpen(false)}>
+            <div id="today-right-sidebar"><TodayPlanningRail {...rail} /></div>
+          </Modal>
+        ) : null}
         {planningOpen ? (
           <>
           <button className="today-planning-backdrop" type="button" aria-label="계획 패널 바깥 영역 닫기"

@@ -35,6 +35,21 @@ describe("Today page overdue work", () => {
     expect(html).toContain("오늘 계획하기, 지난 일정 1개");
   });
 
+  it("renders the dock by default and preserves a stored collapsed preference", () => {
+    localStorage.removeItem("dark-todo-planner:today-right-sidebar");
+    const expanded = renderToStaticMarkup(<TodayPage {...props} />);
+    expect(expanded).toContain('data-rail-docked="true"');
+    expect(expanded).toContain('id="today-right-sidebar"');
+    expect(expanded).toContain("주간 목표");
+    localStorage.setItem("dark-todo-planner:today-right-sidebar", "collapsed");
+    try {
+      const collapsed = renderToStaticMarkup(<TodayPage {...props} />);
+      expect(collapsed).toContain('data-rail-docked="false"');
+      expect(collapsed).toContain("오른쪽 사이드바 펼치기");
+      expect(collapsed).toMatch(/id="today-right-sidebar"[^>]*hidden/);
+    } finally { localStorage.removeItem("dark-todo-planner:today-right-sidebar"); }
+  });
+
   it("shows nothing extra when there is no overdue work", () => {
     const html = renderToStaticMarkup(<TodayPage {...props} overdueTodos={[]} />);
     expect(html).not.toContain("today-overdue-notice");
