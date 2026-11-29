@@ -16,4 +16,7 @@ export const plannerSettingsInputSchema = z.object({
   reminderOverdueEnabled: z.boolean().default(false),
   reminderDueSoonEnabled: z.boolean().default(false),
   reminderDueSoonDays: z.coerce.number().int().min(1).max(14).default(3),
+  // Omitted fields from an older app must preserve the configured schedule.
+  reminderSendMinute: z.number().int().min(0).max(1435).multipleOf(5).optional(),
+  reminderSendEmpty: z.boolean().optional(),
 });

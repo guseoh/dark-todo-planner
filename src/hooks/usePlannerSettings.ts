@@ -9,6 +9,8 @@ const defaults: PlannerSettings = {
   reminderOverdueEnabled: false,
   reminderDueSoonEnabled: false,
   reminderDueSoonDays: 3,
+  reminderSendMinute: 1260,
+  reminderSendEmpty: false,
   dailyGoalMinutes: 0,
   wipLimits: {},
 };

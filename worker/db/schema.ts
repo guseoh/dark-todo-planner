@@ -212,7 +212,7 @@ export const timerSettings = sqliteTable("timer_settings", {
 export const notificationSendRecords = sqliteTable("notification_send_records", {
   id: text("id").primaryKey(),
   plannerDate: text("planner_date").notNull(),
-  provider: text("provider", { enum: ["discord"] }).notNull(),
+  provider: text("provider", { enum: ["discord", "discord-test"] }).notNull(),
   status: text("status", { enum: ["PENDING", "SENT"] }).notNull(),
   sentAt: text("sent_at"),
   ...timestamps,

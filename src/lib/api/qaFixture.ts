@@ -25,7 +25,7 @@ const blocks: TimeBlock[] = [];
 const trash = new Map<string, { entry: TodoTrashEntry; todo: Todo }>();
 const reflections = new Map<string, string>();
 let activeTimer: ActiveTimer | null = null;
-let settings = { carryOverEnabled: false, autoArchiveCompleted: false, reminderTodayEnabled: false, reminderOverdueEnabled: false, reminderDueSoonEnabled: false, reminderDueSoonDays: 3, dailyGoalMinutes: 0, wipLimits: {} };
+let settings = { carryOverEnabled: false, autoArchiveCompleted: false, reminderTodayEnabled: false, reminderOverdueEnabled: false, reminderDueSoonEnabled: false, reminderDueSoonDays: 3, reminderSendMinute: 1260, reminderSendEmpty: false, dailyGoalMinutes: 0, wipLimits: {} };
 const memos: Memo[] = [{ id: "qa-memo", title: "QA 예시 메모", content: "# 화면 검증\n\n- 탭 이동\n- 편집기 확인", pinned: false, todoIds: [], projectIds: ["qa-project"], createdAt: stamp, updatedAt: stamp }];
 let scratchpad = { content: "# QA 낙서장\n\n운영 데이터가 아닌 예시 문서입니다.", updatedAt: stamp };
 
