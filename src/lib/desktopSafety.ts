@@ -2,6 +2,21 @@ let maintenance = false;
 let writes = 0;
 const drafts = new Set<() => boolean>();
 const failedDrafts = new Set<string>();
+const pendingDeletes = new Set<() => Promise<void>>();
+let flushingDeletes: Promise<void> | undefined;
+
+export function registerPendingDeletes(flush: () => Promise<void>) {
+  pendingDeletes.add(flush);
+  return () => { pendingDeletes.delete(flush); };
+}
+
+export function flushPendingDeletes() {
+  if (maintenance) return Promise.reject(new Error("다른 유지보수 작업이 진행 중입니다."));
+  flushingDeletes ??= Promise.all([...pendingDeletes].map((flush) => flush()))
+    .then(() => undefined)
+    .finally(() => { flushingDeletes = undefined; });
+  return flushingDeletes;
+}
 export function registerRecoveryDraft(flush: () => boolean) {
   drafts.add(flush);
   return () => { drafts.delete(flush); };

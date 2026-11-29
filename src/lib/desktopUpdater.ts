@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { beginMaintenance } from "./desktopSafety";
+import { beginMaintenance, flushPendingDeletes } from "./desktopSafety";
 import { listTodoMutations } from "./offlineTodoQueue";
 
 export type UpdateState = { installedVersion: string; availableVersion: string | null };
@@ -7,7 +7,7 @@ type Command = (args: { checkNow: boolean; install: boolean; expectedVersion: st
 
 // Both React entry points use the same coordinator. Native Rust independently
 // enforces exclusive access and the approved version even if IPC is called directly.
-export function createDesktopUpdater(command: Command, pending: () => Promise<unknown[]>, prepare: () => (() => void) = () => () => {}) {
+export function createDesktopUpdater(command: Command, pending: () => Promise<unknown[]>, prepare: () => (() => void) | Promise<() => void> = () => () => {}) {
   let checking: Promise<UpdateState> | null = null;
   let installing: Promise<UpdateState> | null = null;
   return {
@@ -25,7 +25,7 @@ export function createDesktopUpdater(command: Command, pending: () => Promise<un
       installing = Promise.resolve().then(async () => {
         // Fail closed on a storage read error. Never delete or flush pending work
         // as a side effect of updating. Other editor drafts still need user review.
-        const release = prepare();
+        const release = await prepare();
         try {
         let mutations: unknown[];
         try { mutations = await pending(); }
@@ -45,7 +45,10 @@ export const desktopUpdater = createDesktopUpdater(
     if (typeof indexedDB === "undefined") throw new Error("IndexedDB unavailable");
     return listTodoMutations();
   },
-  beginMaintenance,
+  async () => {
+    await flushPendingDeletes();
+    return beginMaintenance();
+  },
 );
 
 export const updateErrorMessage = (cause: unknown, fallback: string) =>

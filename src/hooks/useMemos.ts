@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, apiAllPages, jsonBody } from "../lib/api/client";
+import { registerPendingDeletes } from "../lib/desktopSafety";
 import type { Memo, MemoInput, MemoLinksInput } from "../types/memo";
 
 const DELETE_UNDO_MS = 6000;
@@ -19,7 +20,7 @@ export function useMemos() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<PendingMemoDelete | null>(null);
-  const addMemoRequestRef = useRef<Promise<Memo> | null>(null);
+  const addMemoRequestsRef = useRef(new Map<string, Promise<Memo>>());
   const deleteTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const deletedSnapshotsRef = useRef(new Map<string, Memo>());
 
@@ -41,14 +42,16 @@ export function useMemos() {
   }, []);
 
   const addMemo = useCallback((input: MemoInput) => {
-    if (addMemoRequestRef.current) return addMemoRequestRef.current;
+    const key = input.createId ?? "";
+    const pending = addMemoRequestsRef.current.get(key);
+    if (pending) return pending;
 
     setSaving(true);
     const request = (async () => {
       try {
         const result = await api<{ memo: Memo }>("/api/memos", { method: "POST", ...jsonBody(input) });
         const memo = normalizeMemo(result.memo);
-        setMemos((current) => sortMemos([memo, ...current]));
+        setMemos((current) => sortMemos([memo, ...current.filter(({ id }) => id !== memo.id)]));
         setError("");
         return memo;
       } catch (err) {
@@ -56,11 +59,11 @@ export function useMemos() {
         throw err;
       } finally {
         setSaving(false);
-        addMemoRequestRef.current = null;
+        addMemoRequestsRef.current.delete(key);
       }
     })();
 
-    addMemoRequestRef.current = request;
+    addMemoRequestsRef.current.set(key, request);
     return request;
   }, []);
 
@@ -111,18 +114,25 @@ export function useMemos() {
 
   const finalizeDelete = useCallback(async (id: string) => {
     const snapshot = deletedSnapshotsRef.current.get(id);
+    deleteTimersRef.current.delete(id);
     try {
       await api(`/api/memos/${id}`, { method: "DELETE" });
       setError("");
-      deletedSnapshotsRef.current.delete(id);
     } catch (err) {
       if (snapshot) setMemos((current) => current.some((memo) => memo.id === snapshot.id) ? current : sortMemos([snapshot, ...current]));
       setError(getMessage(err));
     } finally {
-      deleteTimersRef.current.delete(id);
+      deletedSnapshotsRef.current.delete(id);
       setPendingDelete((current) => (current?.id === id ? null : current));
     }
   }, []);
+
+  useEffect(() => registerPendingDeletes(async () => {
+    await Promise.all([...deleteTimersRef.current].map(([id, timer]) => {
+      clearTimeout(timer);
+      return finalizeDelete(id);
+    }));
+  }), [finalizeDelete]);
 
   const deleteMemo = useCallback((id: string) => {
     const memo = memos.find((item) => item.id === id);

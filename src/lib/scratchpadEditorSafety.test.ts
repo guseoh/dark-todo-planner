@@ -17,4 +17,9 @@ describe("G4 Scratchpad Markdown compatibility gate", () => {
       "---\ntitle: 보존\n---\n문서",
     ]) expect(requiresRawScratchpadEditing(input)).toBe(true);
   });
+  it("ignores HTML and table syntax inside code and distinguishes TypeScript generics", () => {
+    for (const input of ["```md\n<table>\n|a|b|\n|---|---|\n```", "`<table>` and Array<T>", "|a|b|"]) {
+      expect(requiresRawScratchpadEditing(input)).toBe(false);
+    }
+  });
 });

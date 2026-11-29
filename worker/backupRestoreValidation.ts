@@ -6,7 +6,7 @@ import { BACKUP_KEYS, BACKUP_VERSION, BackupFormatError, type BackupKey } from "
  * Some historic tables were not wired into JSON export/import; never silently
  * accept their data as if they would be restored.
  */
-export const NON_RESTORABLE_COLLECTIONS = ["learningItems", "todoReminders", "todoDependencies"] as const;
+export const NON_RESTORABLE_COLLECTIONS = ["learningItems", "todoDependencies"] as const;
 export const FULL_RESTORE_COLLECTIONS = BACKUP_KEYS.filter(
   (key) => !NON_RESTORABLE_COLLECTIONS.some((excluded) => excluded === key),
 );
@@ -37,6 +37,7 @@ const required: Partial<Record<BackupKey, readonly string[]>> = {
   routineTemplates: ["id", "name"],
   routineTemplateItems: ["id", "routineId", "title"],
   routineRuns: ["id", "routineId", "targetDate"],
+  todoReminders: ["id", "todoId", "remindAt", "channel", "status", "createdAt", "updatedAt"],
 };
 
 const isRecord = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -50,6 +51,7 @@ export function validateFullRestoreBackup(value: unknown): Record<string, unknow
 
   for (const key of FULL_RESTORE_COLLECTIONS) {
     const list = value[key];
+    if (key === "todoReminders" && list === undefined) continue;
     if (!Array.isArray(list)) throw new BackupFormatError(`필수 백업 목록 ${key}가 없거나 배열이 아닙니다. 기존 데이터를 보호하기 위해 복원을 중단합니다.`);
     const seen = new Set<string>();
     for (let i = 0; i < list.length; i++) {
@@ -81,6 +83,17 @@ export function validateFullRestoreBackup(value: unknown): Record<string, unknow
   }
   const ids = (key: BackupKey) => new Set((value[key] as Array<Record<string, unknown>>).map((item) => item.id));
   const categories = ids("categories"), projects = ids("projects"), milestones = ids("milestones"), todos = ids("todos"), memos = ids("memos");
+  const reminderTodos = new Set<unknown>();
+  for (const [index, item] of ((value.todoReminders ?? []) as Array<Record<string, unknown>>).entries()) {
+    if (!todos.has(item.todoId) || reminderTodos.has(item.todoId)) backupError(`todoReminders[${index}].todoId 참조가 없거나 중복됩니다.`);
+    reminderTodos.add(item.todoId);
+    if (item.channel !== "DISCORD" || !["PENDING", "SENT", "CANCELLED"].some((status) => status === item.status)) {
+      backupError(`todoReminders[${index}]의 알림 채널 또는 상태가 올바르지 않습니다.`);
+    }
+    for (const time of [item.remindAt, item.createdAt, item.updatedAt, ...(item.sentAt == null ? [] : [item.sentAt])]) {
+      if (!populated(time) || !Number.isFinite(Date.parse(time))) backupError(`todoReminders[${index}]의 시각이 올바르지 않습니다.`);
+    }
+  }
   const relations: Array<[BackupKey, string, ReadonlySet<unknown>]> = [
     ["milestones", "projectId", projects],
     ["projectDecisions", "projectId", projects],

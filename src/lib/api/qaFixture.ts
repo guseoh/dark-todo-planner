@@ -171,9 +171,12 @@ return async (input, init) => {
   }
   if (collection === "memos") {
     const existing = memos.find(item => item.id === key);
+    const createId = method === "POST" && !key ? text(body.createId) : undefined;
+    const replayed = createId ? memos.find((memo) => memo.id === createId) : undefined;
+    if (replayed) return json({ memo: replayed });
     if ((method === "POST" && !key) || (method === "PUT" && existing && !action)) {
       if (typeof body.content !== "string") return bad();
-      const memo: Memo = { ...existing, id: existing?.id ?? id(), content: body.content, title: text(body.title), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), pinned: typeof body.pinned === "boolean" ? body.pinned : existing?.pinned ?? false, todoIds: existing?.todoIds ?? [], projectIds: existing?.projectIds ?? [], createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
+      const memo: Memo = { ...existing, id: existing?.id ?? createId ?? id(), content: body.content, title: text(body.title), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), pinned: typeof body.pinned === "boolean" ? body.pinned : existing?.pinned ?? false, todoIds: existing?.todoIds ?? [], projectIds: existing?.projectIds ?? [], createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
       upsert(memos, memo); return json({ memo }, existing ? 200 : 201);
     }
     if (method === "PUT" && existing && action === "links") {

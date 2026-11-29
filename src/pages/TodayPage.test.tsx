@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { addDays } from "date-fns";
+import { parseDateKey, todayKey, toDateKey } from "../lib/date";
 import type { Todo } from "../types/todo";
 import { TodayPage } from "./TodayPage";
 
@@ -53,5 +55,21 @@ describe("Today page overdue work", () => {
   it("shows nothing extra when there is no overdue work", () => {
     const html = renderToStaticMarkup(<TodayPage {...props} overdueTodos={[]} />);
     expect(html).not.toContain("today-overdue-notice");
+  });
+
+  it("warns for unfinished overdue and imminent deadlines using the configured window", () => {
+    const today = todayKey();
+    const deadline = (days: number) => toDateKey(addDays(parseDateKey(today), days));
+    const html = renderToStaticMarkup(<TodayPage {...props} overdueTodos={[]} rail={{ ...props.rail, dueSoonDays: 1 }}
+      todayTodos={[
+        { ...overdue, id: "past", date: today, dueDate: deadline(-1) },
+        { ...overdue, id: "soon", date: today, dueDate: deadline(1), memo: "메모 미리보기" },
+        { ...overdue, id: "later", date: today, dueDate: deadline(2) },
+        { ...overdue, id: "done", date: today, dueDate: today, completed: true, workflowStatus: "DONE" },
+      ]} />);
+    expect(html.match(/todo-row__deadline/g)).toHaveLength(2);
+    expect(html).toContain("todo-row__deadline shrink-0 font-medium text-danger");
+    expect(html).toContain("todo-row__deadline shrink-0 font-medium text-warning");
+    expect(html).toContain('title="메모 미리보기"');
   });
 });

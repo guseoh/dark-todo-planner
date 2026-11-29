@@ -2327,7 +2327,7 @@ button:disabled {
 :root[data-theme="light"] .activity-panel--github .activity-heatmap__day--2 { background: #83CCA2; }
 :root[data-theme="light"] .activity-panel--github .activity-heatmap__day--3 { background: #3C9C68; }
 :root[data-theme="light"] .activity-panel--github .activity-heatmap__day--4 { background: #146A42; }
-:root[data-theme="light"] :root[data-theme="light"] :root[data-theme="light"] :root[data-theme="light"] .activity-panel__footer { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; margin-top: .9rem; color: var(--text-secondary); font-size: .69rem; }
+.activity-panel__footer { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; margin-top: .9rem; color: var(--text-secondary); font-size: .69rem; }
 .activity-heatmap__legend { display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .activity-heatmap__legend .activity-heatmap__day { --activity-cell: 9px; }
 .activity-panel__empty { padding: 2.6rem 0 2.3rem; color: var(--text-secondary); font-size: .82rem; line-height: 1.65; }
@@ -2461,7 +2461,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .project-page .project-kanban-card:has(.project-actions-menu[open]) { position: relative; z-index: 2; }
 
 
-.calendar-month-right:not(.is-open), .calendar-month-ranges, .calendar-unscheduled { display: none; }
+.calendar-month-right:not(.is-open), .calendar-month-ranges { display: none; }
 
 @media (min-width: 1280px) {
   .calendar-page .calendar-v4-month-stage,
@@ -2522,8 +2522,8 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
     border-radius: 50%;
     background: var(--text-muted);
   }
-  .calendar-page .calendar-day-status[data-day-status="O"]::after,
-  .calendar-page .calendar-day-status[data-day-status="X"]::after { background: var(--success); }
+  .calendar-page .calendar-day-status[data-day-status="O"]::after { background: var(--success); }
+  .calendar-page .calendar-day-status[data-day-status="X"]::after { background: var(--danger); }
   .calendar-page .calendar-day .calendar-date-number + div { padding-right: 14px; }
   .calendar-page [data-calendar-event] { background: var(--surface-1); color: var(--text-primary); }
   .calendar-page [data-calendar-event][data-past="true"] { color: var(--danger); }
@@ -2703,7 +2703,15 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .today-task-section[data-density="compact"] .todo-row { padding-block: 2px; }
 .today-task-section[data-density="compact"] .todo-row .h-10 { height: 2rem; }
 .today-task-section[data-density="compact"] .todo-row .w-10 { width: 2rem; }
-.today-task-section[data-density="compact"] .todo-row :is(.todo-row__memo, .todo-row__meta) { display: none; }
+.today-task-section[data-density="compact"] .todo-row__content { display: flex; align-items: center; gap: 8px; }
+.today-task-section[data-density="compact"] .todo-row__meta { margin: 0; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+.today-task-section[data-density="compact"] .todo-row__memo,
+.today-task-section[data-density="compact"] .todo-row__meta > :not(.todo-row__deadline, .todo-row__memo-icon) { display: none; }
+.today-task-section[data-density="compact"] .todo-row__meta:not(:has(.todo-row__deadline, .todo-row__memo-icon)) { display: none; }
+@media (width < 1280px) {
+  .todo-row__meta:has(> .todo-row__memo-icon:only-child),
+  .today-task-section[data-density="compact"] .todo-row__meta:not(:has(.todo-row__deadline)) { display: none; }
+}
 .today-task-section[data-density="compact"] .todo-row__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5rem; }
 .today-task-section[data-density="compact"] :is(.today-focus-toggle, .timer-toggle, .todo-row__more > summary) { height: 2rem; min-height: 2rem; }
 .today-fold-toggle { display: flex; align-items: center; justify-content: center; gap: .4rem; width: 100%; min-height: 40px; border-top: 1px solid var(--ui-divider); color: var(--ui-text-secondary); font-size: .8rem; font-weight: 600; }
@@ -3494,4 +3502,24 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 }
 @media (max-width: 639px) {
   .today-page .today-planning-panel { width: min(420px, 100vw); bottom: 4rem; }
+}
+.page-shell [data-editor-width="reading"] :is(.ProseMirror, .editor-source-width, .memo-advanced-preview),
+.scratchpad-workspace[data-editor-width="reading"] :is(.ProseMirror, .editor-source-width, .scratchpad-rendered-preview) {
+  max-width: min(100%, 78ch);
+  margin-inline: auto;
+}
+.page-shell [data-editor-width="wide"] .ProseMirror,
+.scratchpad-workspace[data-editor-width="wide"] .ProseMirror {
+  max-width: none;
+}
+@media (min-width: 1280px) {
+  .memo-page .memo-workspace--tabs.memo-workspace--split {
+    grid-template-columns: 310px minmax(0, 1fr);
+    align-items: start;
+  }
+  .memo-page .memo-workspace--split .memo-collections {
+    max-height: calc(100vh - 12rem);
+    overflow: auto;
+    border-right: 1px solid var(--ui-divider);
+  }
 }

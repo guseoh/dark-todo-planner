@@ -12,7 +12,7 @@ const complete = () => ({
 describe("destructive JSON import preflight", () => {
   it("accepts a complete empty export", () => {
     expect(validateFullRestoreBackup(complete())).toMatchObject({ version: 13 });
-    expect(FULL_RESTORE_COLLECTIONS.length).toBe(25);
+    expect(FULL_RESTORE_COLLECTIONS.length).toBe(26);
   });
   it("rejects missing fields, malformed arrays, older versions and missing scratchpad", () => {
     expect(() => validateFullRestoreBackup({ ...complete(), version: 12 })).toThrow();

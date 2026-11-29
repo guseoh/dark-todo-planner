@@ -1,7 +1,8 @@
-import { Archive, CalendarDays, CheckCircle2, ExternalLink, MoreHorizontal, Pencil, RotateCcw, SquarePen, Tag, TextCursorInput, Trash2 } from "lucide-react";
+import { Archive, CalendarDays, CheckCircle2, ExternalLink, FileText, MoreHorizontal, Pencil, RotateCcw, SquarePen, Tag, TextCursorInput, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatKoreanDate, getDdayLabel, getDaysPast, todayKey } from "../../lib/date";
 import { isDueSoon, isOverdueByDeadline } from "../../lib/todo";
+import { openExternalLink } from "../../lib/externalUrl";
 import { planningStateLabels, workflowStatusLabels } from "../../lib/todoLabels";
 import type { Todo } from "../../types/todo";
 import { PriorityBadge } from "./PriorityBadge";
@@ -24,6 +25,7 @@ type TodoRowProps = {
   projectName?: string;
   leadingAction?: ReactNode;
   variant?: "default" | "today";
+  dueSoonDays?: number;
   hideMediumPriority?: boolean;
   duplicateCandidate?: boolean;
   selectionMode?: boolean;
@@ -46,6 +48,7 @@ export function TodoRow({
   projectName: fallbackProjectName,
   leadingAction,
   variant = "default",
+  dueSoonDays = 3,
   hideMediumPriority = false,
   duplicateCandidate = false,
   selectionMode = false,
@@ -102,14 +105,16 @@ export function TodoRow({
   const today = todayKey();
   const scheduledDaysPast = !todo.completed && todo.planningState === "SCHEDULED" ? getDaysPast(todo.date, today) : 0;
   const overdue = isOverdueByDeadline(todo, today);
-  const dueSoon = isDueSoon(todo, today);
+  const dueSoon = isDueSoon(todo, today, dueSoonDays);
+  const dueDate = todo.dueDate && (variant !== "today" || (!todo.completed && (overdue || dueSoon))) ? todo.dueDate : undefined;
+  const memoPreview = todo.memo?.trim().slice(0, 200);
   const openOrSelect = () => selectionMode ? onSelect?.(todo.id) : onEdit(todo);
   const showMeta = (todo.priority !== "MEDIUM" || !hideMediumPriority)
     || (!todo.completed && (todo.workflowStatus === "IN_PROGRESS" || todo.workflowStatus === "BLOCKED"))
     || showCategoryBadge || (showCategoryMeta && Boolean(todo.category))
     || todo.planningState !== "SCHEDULED" || todo.archived || duplicateCandidate
     || Boolean(projectName) || (showDate && todo.planningState === "SCHEDULED")
-    || (variant !== "today" && Boolean(todo.dueDate)) || Boolean(todo.referenceUrl);
+    || Boolean(dueDate || todo.referenceUrl || memoPreview);
 
   return (
     <article ref={rowRef} data-todo-row={selectionMode ? undefined : todo.id} tabIndex={selectionMode ? undefined : -1}
@@ -141,7 +146,9 @@ export function TodoRow({
         <button type="button" className="todo-row__content min-w-0 flex-1 rounded-[4px] px-1 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus" onClick={openOrSelect} aria-pressed={selectionMode ? selected : undefined}>
           <h4 title={todo.title} className={`todo-row__title ${todo.completed ? "todo-row__title--completed" : ""} min-w-0 break-words text-[15px] font-medium leading-6 tracking-[-0.01em] text-ui-text ${todo.completed ? "text-ui-muted line-through" : ""}`}>{todo.title}</h4>
           {todo.memo ? <p className="todo-row__memo mt-1 line-clamp-2 whitespace-pre-wrap text-[13px] leading-5 text-ui-secondary">{todo.memo}</p> : null}
-          {showMeta ? <div className="todo-row__meta mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ui-secondary">
+          {showMeta ? <div className="todo-row__meta mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden text-xs text-ui-secondary">
+            {dueDate ? <span className={`todo-row__deadline shrink-0 font-medium ${overdue ? "text-danger" : dueSoon ? "text-warning" : "text-ink-400"}`}>마감 {formatKoreanDate(dueDate, "M/d")} · {overdue ? `${getDaysPast(dueDate, today)}일 지남` : getDdayLabel(dueDate)}</span> : null}
+            {memoPreview ? <span className="todo-row__memo-icon hidden shrink-0 xl:inline-flex" title={memoPreview} role="img" aria-label="메모 있음"><FileText size={12} aria-hidden="true" /></span> : null}
             {!(hideMediumPriority && todo.priority === "MEDIUM") ? <PriorityBadge priority={todo.priority} compact /> : null}
             {!todo.completed && (todo.workflowStatus === "IN_PROGRESS" || todo.workflowStatus === "BLOCKED") ? <span className={todo.workflowStatus === "BLOCKED" ? "font-medium text-danger" : "text-ink-300"}>{workflowStatusLabels[todo.workflowStatus]}</span> : null}
             {showCategoryBadge ? <span>{todo.category?.name || "미분류"}</span> : null}
@@ -151,7 +158,6 @@ export function TodoRow({
             {projectName ? <span className="inline-flex items-center gap-1 font-medium text-ui-secondary"><span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: getEntityColor(project, actions?.projects) }} aria-hidden="true" />{projectName}</span> : null}
             {showCategoryMeta && !showCategoryBadge && todo.category ? <span className="inline-flex items-center gap-1">{variant === "today" ? <Tag size={12} aria-hidden="true" /> : null}{todo.category.name}</span> : null}
             {showDate && todo.planningState === "SCHEDULED" ? <span className={`inline-flex items-center gap-1 ${scheduledDaysPast ? "text-danger" : ""}`}><CalendarDays size={12} />{formatKoreanDate(todo.date, "M월 d일 E")}{scheduledDaysPast ? ` · ${scheduledDaysPast}일 지남` : ""}</span> : null}
-            {variant !== "today" && todo.dueDate ? <span className={`font-medium ${overdue ? "text-danger" : dueSoon ? "text-warning" : "text-ink-400"}`}>마감 {formatKoreanDate(todo.dueDate, "M/d")} · {overdue ? `${getDaysPast(todo.dueDate, today)}일 지남` : getDdayLabel(todo.dueDate)}</span> : null}
             {todo.referenceUrl ? <span className="inline-flex items-center gap-1 font-semibold text-accent-200"><ExternalLink size={11} />{todo.referenceLabel || "관련 링크"}</span> : null}
           </div> : null}
         </button>
@@ -165,11 +171,11 @@ export function TodoRow({
               <MoreHorizontal size={17} />
             </summary>
             <div className="todo-row__menu absolute right-0 top-full z-40 mt-1 min-w-44 rounded-md border border-ui-divider bg-ui-elevated p-1.5" role="group" aria-label={`"${todo.title}" 작업 메뉴`}>
-              <div className="todo-row__menu-action"><QuickSnoozeMenu todo={todo} /><span>빠른 미루기</span></div>
+              <QuickSnoozeMenu todo={todo} triggerLabel="빠른 미루기" />
               <button type="button" className="todo-row__menu-action" onClick={() => { onEdit(todo); setMenuOpen(false); }} aria-label={`"${todo.title}" 수정`}>
                 <Pencil size={14} />수정
               </button>
-              {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" className="todo-row__menu-action" aria-label={`"${todo.title}" 관련 링크 열기`}><ExternalLink size={14} />관련 링크</a> : null}
+              {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="todo-row__menu-action" aria-label={`"${todo.title}" 관련 링크 열기`}><ExternalLink size={14} />관련 링크</a> : null}
               <button type="button" className="todo-row__menu-action ui-menu-action--danger text-danger hover:bg-danger/10" onClick={() => { handleDelete(); setMenuOpen(false); }} aria-label={`"${todo.title}" 휴지통으로 이동`} title="휴지통으로 이동">
                 <Trash2 size={14} />삭제
               </button>
@@ -180,7 +186,7 @@ export function TodoRow({
           <div className="todo-row__actions flex shrink-0 flex-wrap justify-end gap-0.5">
             <TimerToggleButton todo={todo} />
             <QuickSnoozeMenu todo={todo} />
-            {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" className="icon-btn h-8 w-8" aria-label={`"${todo.title}" 관련 링크 열기`} title={todo.referenceLabel || "관련 링크 열기"}><ExternalLink size={13} /></a> : null}
+            {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="icon-btn h-8 w-8" aria-label={`"${todo.title}" 관련 링크 열기`} title={todo.referenceLabel || "관련 링크 열기"}><ExternalLink size={13} /></a> : null}
             {todo.archived && onUnarchive ? <button type="button" className="icon-btn h-8 w-8" onClick={() => onUnarchive(todo.id)} aria-label={`"${todo.title}" 보관 해제`}><RotateCcw size={13} /></button> : null}
             {!todo.archived && todo.completed && onArchive ? <button type="button" className="icon-btn h-8 w-8" onClick={() => onArchive(todo.id)} aria-label={`"${todo.title}" Todo 보관`}><Archive size={13} /></button> : null}
             <button type="button" className="icon-btn h-8 w-8 hover:text-ui-text" onClick={() => onEdit(todo)} aria-label={`"${todo.title}" 수정`} title="상세 편집"><SquarePen size={13} /></button>

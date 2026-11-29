@@ -87,7 +87,7 @@ export function CategoryForm({ category, onSubmit, onCancel, submitLabel = "ì €ì
             <button
               key={option}
               type="button"
-              className={`h-8 w-8 rounded-full border border-white/20 transition ${
+              className={`h-8 w-8 rounded-full border border-ui-divider transition ${
                 color === option ? "ring-2 ring-accent-300 ring-offset-2 ring-offset-ink-950" : "hover:scale-105"
               }`}
               style={{ backgroundColor: option }}

@@ -236,9 +236,14 @@ async function restoreTrash(env: Bindings, userId: string, trashId: string) {
     todo.title, todo.memo, todo.date, todo.due_date, todo.start_time, todo.end_time, todo.estimate_minutes,
     todo.planning_state || "SCHEDULED", todo.workflow_status || (todo.completed ? "DONE" : "TODO"), todo.priority || "MEDIUM",
     todo.completed || 0, todo.repeat || "NONE", todo.archived || 0, todo.archived_at, todo.sort_order || 0, todo.created_at || now, now,
+    todo.block_reason ?? null, todo.unblock_condition ?? null,
   ];
   const statements: D1PreparedStatement[] = [
-    env.DB.prepare("INSERT INTO todos (id, user_id, category_id, project_id, milestone_id, parent_todo_id, title, memo, date, due_date, start_time, end_time, estimate_minutes, planning_state, workflow_status, priority, completed, repeat, archived, archived_at, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(...values),
+    env.DB.prepare(`INSERT INTO todos (
+      id, user_id, category_id, project_id, milestone_id, parent_todo_id, title, memo, date, due_date,
+      start_time, end_time, estimate_minutes, planning_state, workflow_status, priority, completed,
+      repeat, archived, archived_at, sort_order, created_at, updated_at, block_reason, unblock_condition
+    ) VALUES (${values.map(() => "?").join(", ")})`).bind(...values),
   ];
 
   for (const tag of state.payload.tags) {

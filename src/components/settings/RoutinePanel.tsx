@@ -135,7 +135,7 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
                   <span className="rounded-full border border-ink-700 px-2 py-0.5 text-[11px] font-semibold text-ink-400">{routine.items.length}개</span>
                 </div>
               </div>
-              <ul className="mt-3 space-y-1.5 text-xs text-ink-400">{routine.items.slice(0, 5).map((item) => <li key={item.id || item.title} className="flex items-center justify-between gap-2"><span className="truncate">• {item.title}</span><span className="shrink-0 text-ink-500">{item.priority}</span></li>)}{routine.items.length > 5 ? <li className="text-ink-500">외 {routine.items.length - 5}개</li> : null}</ul>
+              <ul className="mt-3 space-y-1.5 text-xs text-ink-400">{routine.items.slice(0, 5).map((item) => <li key={item.id || item.title} className="flex items-center justify-between gap-2"><span className="truncate">• {item.title}</span><span className="shrink-0 text-ink-500">{{ HIGH: "높음", MEDIUM: "보통", LOW: "낮음" }[item.priority]}</span></li>)}{routine.items.length > 5 ? <li className="text-ink-500">외 {routine.items.length - 5}개</li> : null}</ul>
               {ranToday ? <p className="mt-3 rounded-lg border border-success/20 bg-success/[0.05] px-3 py-2 text-xs text-success">오늘 Todo는 이미 생성됐습니다. 내일 다시 생성할 수 있습니다.</p> : null}
               <div className="mt-3 flex flex-wrap gap-2 border-t border-ink-800 pt-3">
                 <button type="button" className={ranToday ? "btn-secondary min-h-9 px-3 py-1.5 text-xs" : "btn-primary min-h-9 px-3 py-1.5 text-xs"} disabled={runningId === routine.id || ranToday} onClick={() => void runToday(routine)}>

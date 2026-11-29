@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 
-import { beginMaintenance } from "../../lib/desktopSafety";
+import { beginMaintenance, flushPendingDeletes } from "../../lib/desktopSafety";
 import { desktopUpdater, updateErrorMessage } from "../../lib/desktopUpdater";
 
 export function DesktopAutoUpdate() {
@@ -43,6 +43,7 @@ export function DesktopAutoUpdate() {
     void listen("tern-request-quit", async () => {
       let release: (() => void) | undefined;
       try {
+        await flushPendingDeletes();
         release = beginMaintenance();
         await invoke("desktop_quit");
       } catch (cause) {

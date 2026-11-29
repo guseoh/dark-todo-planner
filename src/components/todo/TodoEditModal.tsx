@@ -3,10 +3,12 @@ import { addDays } from "date-fns";
 import { ExternalLink } from "lucide-react";
 import { parseDateKey, todayKey, toDateKey } from "../../lib/date";
 import { resolveTodoScheduledDate } from "../../lib/todoScheduledDate";
+import { openExternalLink } from "../../lib/externalUrl";
 import type { Category } from "../../types/category";
 import type { Milestone, Project } from "../../types/project";
 import type { Todo, TodoPlanningState, TodoPriority, TodoWorkflowStatus } from "../../types/todo";
 import { Modal } from "../common/Modal";
+import { SmartTextarea } from "../editor/SmartTextarea";
 import { duplicateTodoInput } from "../../lib/duplicateTodo";
 import { useTodoQuickActions } from "./TodoQuickActionsContext";
 import { TodoWorkflowPanel } from "./TodoWorkflowPanel";
@@ -31,15 +33,15 @@ type TodoEditModalProps = {
   onClose: () => void;
   onSave: (id: string, updates: Partial<Omit<Todo, "id" | "createdAt">>) => unknown | Promise<unknown>;
   presentation?: "modal" | "side-panel";
-  hideDueDate?: boolean;
   onToggleSubtask?: (id: string) => void;
 };
 
-export function TodoEditModal({ todo, categories = [], projects = [], milestones = [], subtasks, onAddSubtask, onClose, onSave, presentation = "modal", hideDueDate = false, onToggleSubtask }: TodoEditModalProps) {
+export function TodoEditModal({ todo, categories = [], projects = [], milestones = [], subtasks, onAddSubtask, onClose, onSave, presentation = "modal", onToggleSubtask }: TodoEditModalProps) {
   const actions = useTodoQuickActions();
   const [duplicating, setDuplicating] = useState(false);
   const [duplicateMessage, setDuplicateMessage] = useState("");
   const [title, setTitle] = useState("");
+  const [memo, setMemo] = useState("");
   const [date, setDate] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [blockReason, setBlockReason] = useState("");
@@ -61,6 +63,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
   useEffect(() => {
     if (!todo) return;
     setTitle(todo.title);
+    setMemo(todo.memo || "");
     setDate(todo.date === UNSCHEDULED_DATE ? "" : todo.date);
     setDueDate(todo.dueDate || "");
     setBlockReason(todo.blockReason || "");
@@ -122,11 +125,12 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
     try {
       const saved = await Promise.resolve(onSave(todo.id, {
         title: title.trim(),
+        memo: memo || undefined,
         categoryId: categoryId || undefined,
         projectId: projectId || undefined,
         ...(milestones.length || projectId !== (todo.projectId ?? "") ? { milestoneId: milestoneId || undefined } : {}),
         date: planningState === "SCHEDULED" ? resolveTodoScheduledDate(date, todo.date, todayKey()) : UNSCHEDULED_DATE,
-        ...(!hideDueDate ? { dueDate: dueDate || undefined } : {}),
+        dueDate: dueDate || undefined,
         blockReason: blockReason.trim() || undefined,
         unblockCondition: unblockCondition.trim() || undefined,
         priority,
@@ -163,7 +167,12 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
             </div>
           ) : null}
           {planningState === "SCHEDULED" ? <label className="space-y-1 text-sm text-ink-400">실행일<input className="field" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label> : <div className="rounded-lg border border-ink-700/60 bg-ink-950/35 px-3 py-2 text-sm text-ink-500">일정으로 옮길 때 실행일을 지정합니다.</div>}
-          {!hideDueDate ? <label className="space-y-1 text-sm text-ink-400">마감일<input className="field" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label> : null}
+          <label className="space-y-1 text-sm text-ink-400">마감일<input className="field" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+          <label className="space-y-1 text-sm text-ink-400 md:col-span-2">
+            메모
+            <SmartTextarea className="field min-h-20 resize-y" value={memo} maxLength={5000}
+              onChange={(value) => { if (value.length <= Math.max(5000, memo.length)) setMemo(value); }} />
+          </label>
           <div className="md:col-span-2">
             <p className="mb-1.5 text-xs font-semibold text-ink-500">빠른 일정 이동</p>
             <div className="flex flex-wrap gap-2">
@@ -187,7 +196,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
           <div className="space-y-2 rounded-lg border border-ink-700/60 bg-ink-950/30 p-3 md:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><p className="text-sm font-semibold text-ink-200">관련 링크</p><p className="mt-0.5 text-xs text-ink-500">GitHub·문서 등 이 Todo와 연결된 외부 자료를 바로 엽니다.</p></div>
-              {referenceHref ? <a href={referenceHref} target="_blank" rel="noreferrer" className="btn-secondary min-h-8 px-2.5 py-1 text-xs"><ExternalLink size={13} />열기</a> : null}
+              {referenceHref ? <a href={referenceHref} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="btn-secondary min-h-8 px-2.5 py-1 text-xs"><ExternalLink size={13} />열기</a> : null}
             </div>
             <div className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
               <input className="field" value={referenceLabel} onChange={(event) => setReferenceLabel(event.target.value)} placeholder="GitHub" aria-label="관련 링크 이름" />

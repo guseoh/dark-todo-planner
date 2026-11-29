@@ -1,24 +1,16 @@
 import { addDays } from "date-fns";
 import { CalendarClock, ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getWeekRange, parseDateKey, todayKey, toDateKey } from "../../lib/date";
 import type { Todo } from "../../types/todo";
 import { useTodoQuickActions, type TodoSnoozeTarget } from "./TodoQuickActionsContext";
 
-export function QuickSnoozeMenu({ todo }: { todo: Todo }) {
+export function QuickSnoozeMenu({ todo, triggerLabel }: { todo: Todo; triggerLabel?: string }) {
   const quickActions = useTodoQuickActions();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [customDate, setCustomDate] = useState("");
-
-  const dates = useMemo(() => {
-    const today = todayKey();
-    const tomorrow = toDateKey(addDays(parseDateKey(today), 1));
-    const inThreeDays = toDateKey(addDays(parseDateKey(today), 3));
-    const nextMonday = toDateKey(addDays(parseDateKey(getWeekRange().end), 1));
-    return { tomorrow, inThreeDays, nextMonday };
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +32,12 @@ export function QuickSnoozeMenu({ todo }: { todo: Todo }) {
   }, [open]);
 
   if (!quickActions || todo.completed || todo.archived) return null;
+  const today = todayKey();
+  const dates = {
+    tomorrow: toDateKey(addDays(parseDateKey(today), 1)),
+    inThreeDays: toDateKey(addDays(parseDateKey(today), 3)),
+    nextMonday: toDateKey(addDays(parseDateKey(getWeekRange().end), 1)),
+  };
 
   const apply = async (target: TodoSnoozeTarget) => {
     setSaving(true);
@@ -57,7 +55,7 @@ export function QuickSnoozeMenu({ todo }: { todo: Todo }) {
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        className="icon-btn h-8 w-8"
+        className={triggerLabel ? "todo-row__menu-action w-full" : "icon-btn h-8 w-8"}
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -65,6 +63,7 @@ export function QuickSnoozeMenu({ todo }: { todo: Todo }) {
         title="빠른 미루기"
       >
         <CalendarClock size={13} />
+        {triggerLabel}
       </button>
       {open ? (
         <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-ink-700 bg-ink-900 p-1.5 shadow-2xl">

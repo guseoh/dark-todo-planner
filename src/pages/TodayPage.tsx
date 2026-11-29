@@ -273,6 +273,7 @@ export function TodayPage({
       todo={todo}
       leadingAction={dragHandle}
       variant="today"
+      dueSoonDays={rail.dueSoonDays}
       onToggle={onToggle}
       onDelete={onDelete}
       onEdit={setEditingTodo}
@@ -592,7 +593,7 @@ export function TodayPage({
         ) : null}
       </div>
 
-      <TodoEditModal hideDueDate todo={editingTodo} categories={categories} projects={activeProjects} onClose={() => setEditingTodo(null)} onSave={onUpdate} />
+      <TodoEditModal todo={editingTodo} categories={categories} projects={activeProjects} onClose={() => setEditingTodo(null)} onSave={onUpdate} />
 
       <TodayCategoryManager
         open={showCategoryManager}

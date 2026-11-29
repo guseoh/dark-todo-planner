@@ -29,4 +29,13 @@ describe("MarkdownPreview", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
   });
+  it("renders tables and HTTPS images while keeping unsafe URLs inert", () => {
+    const html = renderMarkdownPreviewHtml("| 제목 | 값 |\n| :--- | ---: |\n| **A** | 1 |\n\n![그림](https://example.com/a.png)\n![위험](http://example.com/a.png)\n[unsafe](javascript:alert(1))");
+    expect(html).toContain("<thead>");
+    expect(html).toContain("text-right");
+    expect(html).toContain("<strong>A</strong>");
+    expect(html).toContain('src="https://example.com/a.png" alt="그림" loading="lazy"');
+    expect(html).not.toContain('src="http://');
+    expect(html).not.toContain("javascript:");
+  });
 });

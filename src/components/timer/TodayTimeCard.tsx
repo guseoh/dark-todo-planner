@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Check, Clock, Target } from "lucide-react";
+import { Check, Clock, Target, X } from "lucide-react";
+import type { Todo } from "../../types/todo";
 import { useTimeEntries } from "../../hooks/useTimeEntries";
 import { todayKey } from "../../lib/date";
 import { activeAsEntry, formatDuration, totalMs, totalsByCategory } from "../../lib/timeTracking";
@@ -10,7 +11,7 @@ import { useNowMs } from "./ElapsedClock";
 import { useTimeTracking } from "./TimeTrackingContext";
 
 /** Today's measured time per category; opens the whole-day timeline. */
-export function TodayTimeCard() {
+export function TodayTimeCard({ todos }: { todos?: Todo[] }) {
   const timer = useTimeTracking();
   const categories = useTodoQuickActions()?.categories ?? [];
   const today = todayKey();
@@ -60,12 +61,14 @@ export function TodayTimeCard() {
         </div>
       ) : null}
       {editingGoal ? (
-        <form className="mt-2 flex items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); void saveGoal(); }}>
+        <form className="mt-2 flex items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); void saveGoal(); }}
+          onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setEditingGoal(false); } }}>
           <label className="sr-only" htmlFor="daily-goal-hours">일일 목표 시간(시간 단위)</label>
           <input id="daily-goal-hours" className="field h-8 min-h-8 w-20 px-2 py-1 text-xs" type="number" min={0} max={24} step={0.5} value={goalHours} autoFocus
             onChange={(event) => setGoalHours(event.target.value)} placeholder="예: 4" />
           <span className="text-xs text-ui-muted">시간</span>
           <button type="submit" className="icon-btn h-8 w-8" aria-label="목표 저장" title="저장 (0이면 목표 해제)"><Check size={14} /></button>
+          <button type="button" className="icon-btn h-8 w-8" aria-label="목표 수정 취소" onClick={() => setEditingGoal(false)}><X size={14} /></button>
         </form>
       ) : goalMinutes === 0 ? (
         <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-xs text-ui-muted hover:text-ui-text" onClick={() => { setGoalHours("4"); setEditingGoal(true); }}>
@@ -87,8 +90,8 @@ export function TodayTimeCard() {
         </ul>
       ) : !error && loaded ? <p className="mt-1 text-xs text-ui-muted">할 일의 ▶ 버튼을 눌러 측정을 시작하세요.</p> : null}
       {open ? (
-        <Modal portal title="하루 타임라인" description="새벽 3시부터 다음 날 새벽 3시까지입니다." size="lg" onClose={() => setOpen(false)}>
-          <DayTimeline date={today} categories={categories} />
+        <Modal portal closeOnBackdrop title="하루 타임라인" description="새벽 3시부터 다음 날 새벽 3시까지입니다." size="lg" onClose={() => setOpen(false)}>
+          <DayTimeline date={today} categories={categories} todos={todos} />
         </Modal>
       ) : null}
     </section>

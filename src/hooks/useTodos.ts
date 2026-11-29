@@ -3,6 +3,7 @@ import type { Category } from "../types/category";
 import type { Todo, TodoBulkAction, TodoFilters, TodoInput } from "../types/todo";
 import type { TodoProjectLinkChange } from "../types/todoProjectLinks";
 import { api, apiAllPages, jsonBody } from "../lib/api/client";
+import { registerPendingDeletes } from "../lib/desktopSafety";
 import { getMonthGrid, getPlannerToday, getWeekDays, todayKey, toDateKey } from "../lib/date";
 import {
   flushTodoMutationQueue,
@@ -109,6 +110,8 @@ const applyOptimisticUpdates = (existing: Todo, updates: Partial<Omit<Todo, "id"
 
 export function useTodos() {
   const [allTodos, setAllTodos] = useState<Todo[]>([]);
+  const allTodosRef = useRef(allTodos);
+  allTodosRef.current = allTodos;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -121,7 +124,7 @@ export function useTodos() {
   // the same Todo so an older response cannot overwrite a newer drag.
   const pendingUpdateRef = useRef(new Map<string, Todo>());
   const updateSerialRef = useRef(new Map<string, number>());
-  const updateWriteRef = useRef(new Map<string, Promise<void>>());
+  const updateWriteRef = useRef(new Map<string, Promise<Todo>>());
 
   const loadTodos = useCallback(async () => {
     setLoading(true);
@@ -201,8 +204,9 @@ export function useTodos() {
     }
   }, []);
 
-  const updateTodo = useCallback(async (id: string, updates: Partial<Omit<Todo, "id" | "createdAt">>) => {
-    const existing = allTodos.find((todo) => todo.id === id);
+  const updateTodo = useCallback(async (id: string, updates: Partial<Omit<Todo, "id" | "createdAt">>, completionOnly = false) => {
+    const allTodos = allTodosRef.current;
+    const existing = pendingUpdateRef.current.get(id) ?? allTodos.find((todo) => todo.id === id);
     if (!existing) return undefined;
 
     if (Object.prototype.hasOwnProperty.call(updates, "projectId") && updates.projectId !== existing.projectId && (existing.parentTodoId || allTodos.some(item => item.parentTodoId === id))) { setError("상·하위 작업 연결을 정리한 후 프로젝트를 이동하세요."); return undefined; }
@@ -221,22 +225,27 @@ export function useTodos() {
     }
     setSaving(true);
     const isLatest = () => updateSerialRef.current.get(id) === serial;
+    let previous = existing;
 
     try {
-      const body = toTodoRequestBody(optimistic);
-      const mutation: QueueMutationInput = { kind: "UPDATE", method: "PUT", path: `/api/todos/${id}`, body };
-      const previousWrite = updateWriteRef.current.get(id) ?? Promise.resolve();
-      const request = previousWrite.catch(() => undefined).then(() =>
-        runQueueableMutation<{ todo: Todo }>(mutation,
-          () => api<{ todo: Todo }>(mutation.path, { method: "PUT", ...jsonBody(body) }))
-      );
+      const previousWrite = updateWriteRef.current.get(id) ?? Promise.resolve(existing);
+      const request = previousWrite.then(async (base) => {
+        previous = base;
+        const next = applyOptimisticUpdates(base, updates);
+        const body = completionOnly ? { completed: next.completed } : toTodoRequestBody(next);
+        const path = `/api/todos/${id}${completionOnly ? "/completion" : ""}`;
+        const mutation: QueueMutationInput = { kind: "UPDATE", method: "PUT", path, body };
+        const result = await runQueueableMutation<{ todo: Todo }>(mutation,
+          () => api<{ todo: Todo }>(path, { method: "PUT", ...jsonBody(body) }));
+        return result.queued ? next : result.data!.todo;
+      });
       // Serialize writes for the same item. A rejected request does not block
       // subsequent saves; the latest edit still wins in the local UI.
-      updateWriteRef.current.set(id, request.then(() => undefined, () => undefined));
-      const result = await request;
-      const todo = result.queued ? optimistic : result.data!.todo;
+      updateWriteRef.current.set(id, request.catch(() => previous));
+      const todo = await request;
       if (isLatest()) {
         pendingUpdateRef.current.delete(id);
+        allTodosRef.current = allTodosRef.current.map((item) => item.id === id ? todo : item);
         setAllTodos((current) => current.map((item) => item.id === id ? todo : item));
       }
       setError("");
@@ -244,11 +253,8 @@ export function useTodos() {
     } catch (err) {
       if (isLatest()) {
         pendingUpdateRef.current.delete(id);
-        if (instantWorkflowMove) {
-          // A failed online status write restores the original lane. Regular
-          // form edits have never mutated the visible record before saving.
-          setAllTodos((current) => current.map((item) => item.id === id ? existing : item));
-        }
+        allTodosRef.current = allTodosRef.current.map((item) => item.id === id ? previous : item);
+        setAllTodos((current) => current.map((item) => item.id === id ? previous : item));
       }
       setError(getMessage(err));
       return undefined;
@@ -256,7 +262,7 @@ export function useTodos() {
       if (isLatest()) updateWriteRef.current.delete(id);
       setSaving(false);
     }
-  }, [allTodos]);
+  }, []);
 
   const applyProjectLinkChange = useCallback(async (path: string, payload: object) => {
     try {
@@ -283,6 +289,7 @@ export function useTodos() {
 
   const finalizeDelete = useCallback(async (id: string) => {
     const snapshot = deletedSnapshotsRef.current.get(id);
+    deleteTimersRef.current.delete(id);
     try {
       const mutation: QueueMutationInput = { kind: "TRASH", method: "POST", path: `/api/todos/${id}/trash` };
       await runQueueableMutation(mutation, () => api(mutation.path, { method: "POST" }));
@@ -293,10 +300,20 @@ export function useTodos() {
       deletedSnapshotsRef.current.delete(id);
       setError(getMessage(err));
     } finally {
-      deleteTimersRef.current.delete(id);
       setPendingDelete((current) => (current?.id === id ? null : current));
     }
   }, []);
+
+  useEffect(() => registerPendingDeletes(async () => {
+    const ids = [...deleteTimersRef.current].map(([id, timer]) => {
+      clearTimeout(timer);
+      return id;
+    });
+    const paused = pausedDeleteIdRef.current;
+    pausedDeleteIdRef.current = null;
+    if (paused && !ids.includes(paused)) ids.push(paused);
+    await Promise.all(ids.map(finalizeDelete));
+  }), [finalizeDelete]);
 
   const deleteTodo = useCallback((id: string) => {
     const todo = allTodos.find((item) => item.id === id);
@@ -421,8 +438,6 @@ export function useTodos() {
   // Reorder may run right after another save (e.g. a board drop that also changes the lane).
   // Read the latest list instead of the render this callback was created in, and only touch
   // sort orders, so it can never overwrite a status change that landed in between.
-  const allTodosRef = useRef(allTodos);
-  allTodosRef.current = allTodos;
   // Reorder requests are sent one at a time, so a quick second reorder can never reach the
   // server before the first one and leave the older order stored.
   const reorderChainRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -458,37 +473,13 @@ export function useTodos() {
   }, []);
 
   const toggleTodo = useCallback(async (id: string) => {
-    const existing = allTodos.find((todo) => todo.id === id);
+    const existing = pendingUpdateRef.current.get(id) ?? allTodosRef.current.find((todo) => todo.id === id);
     if (!existing) return false;
 
     const completed = !existing.completed;
     const workflowStatus = completed ? "DONE" as const : "TODO" as const;
-    const optimistic = applyOptimisticUpdates(existing, { completed, workflowStatus });
-    setAllTodos((current) => current.map((todo) => (todo.id === id ? optimistic : todo)));
-    setSaving(true);
-
-    try {
-      const body = { completed };
-      const mutation: QueueMutationInput = { kind: "UPDATE", method: "PUT", path: `/api/todos/${id}/completion`, body };
-      await runQueueableMutation(mutation, () => api(mutation.path, { method: "PUT", ...jsonBody(body) }));
-      setError("");
-      return true;
-    } catch (err) {
-      setAllTodos((current) => current.map((todo) => {
-        if (todo.id !== id || todo.completed !== completed) return todo;
-        return {
-          ...todo,
-          completed: existing.completed,
-          workflowStatus: existing.workflowStatus,
-          updatedAt: existing.updatedAt,
-        };
-      }));
-      setError(getMessage(err));
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [allTodos]);
+    return Boolean(await updateTodo(id, { completed, workflowStatus }, true));
+  }, [updateTodo]);
 
   const archiveTodo = useCallback(async (id: string) => {
     await updateTodo(id, { archived: true });

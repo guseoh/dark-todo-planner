@@ -133,11 +133,19 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
     <>
       <aside className={`relative sticky top-14 z-20 hidden h-[calc(100vh-3.5rem)] shrink-0 self-start transition-[width] duration-150 ease-out sm:block ${inlineExpanded ? "w-[218px]" : "w-16"}`} data-sidebar-mode={mode} data-compact-window={compactWindow ? "true" : "false"} data-sidebar-hover-expanded={hoverExpanded ? "true" : "false"}>
         <nav className={`flex h-full min-h-0 flex-col border-r border-ui-divider bg-[var(--sidebar-bg)] px-2 py-2.5 ${!inlineExpanded && hoverExpanded ? "absolute left-0 top-0 z-30 w-[218px] shadow-xl" : "w-full"}`} onMouseEnter={openHoverPanel} onMouseLeave={closeHoverPanel} onFocusCapture={openHoverPanel} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) closeHoverPanel(); }}>
-          <button type="button" onClick={() => onChangeView("today")} aria-label="Tern 홈" title={collapsed && !hoverExpanded ? "Tern" : undefined}
-            className={`mb-4 flex min-h-10 shrink-0 items-center rounded-[4px] text-left transition-colors hover:bg-ink-800/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/45 ${showExpandedContent ? "gap-2.5 px-2.5" : "justify-center px-2"}`}>
-            <span className="sidebar-brand-mark flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-ui-divider bg-ui-surface text-ui-text"><CalendarCheck size={18} /></span>
-            {showExpandedContent ? <span className="min-w-0"><span className="block truncate text-sm font-bold text-ink-100">Tern</span><span className="block truncate text-xs text-ink-500">개인 작업 관리</span></span> : null}
-          </button>
+          <div className={`mb-3 flex shrink-0 items-center ${showExpandedContent ? "justify-between gap-1" : "flex-col gap-1.5"}`}>
+            <button type="button" onClick={() => onChangeView("today")} aria-label="Tern 홈" title={collapsed && !hoverExpanded ? "Tern" : undefined}
+              className={`flex min-h-10 min-w-0 items-center rounded-[4px] text-left transition-colors hover:bg-ui-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus ${showExpandedContent ? "gap-2 px-1" : "justify-center px-2"}`}>
+              <span className="sidebar-brand-mark flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-ui-divider bg-ui-surface text-ui-text"><CalendarCheck size={18} /></span>
+              {showExpandedContent ? <span className="min-w-0"><span className="block truncate text-sm font-bold text-ink-100">Tern</span><span className="block truncate text-xs text-ink-500">개인 작업 관리</span></span> : null}
+            </button>
+            {!compactWindow ? <button type="button" onClick={toggleMode}
+              className="ui-icon-button ui-icon-button--neutral h-8 w-8 shrink-0"
+              aria-label={collapsed ? "사이드바 펼쳐서 고정" : "사이드바 축소"} aria-pressed={!collapsed}
+              aria-keyshortcuts="Control+B" title={`${collapsed ? "사이드바 펼쳐서 고정" : "사이드바 축소"} (Ctrl+B)`}>
+              {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
+            </button> : null}
+          </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5">
             <div className="space-y-3">
@@ -154,11 +162,6 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
             <div className="space-y-1">
               {renderDesktopItem(settingsItem)}
               {renderDesktopItem(trashItem)}
-              {!compactWindow ? <button type="button" onClick={toggleMode}
-                className={`flex min-h-10 w-full items-center rounded-lg text-sm font-semibold text-ink-400 transition-colors hover:bg-ink-800/75 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/45 ${showExpandedContent ? "justify-between gap-3 px-3 text-left" : "justify-center px-2"}`}
-                aria-label={collapsed ? "사이드바 펼쳐서 고정" : "사이드바 축소"} aria-pressed={!collapsed} aria-keyshortcuts="Control+B" title={`${collapsed ? "사이드바 펼치기" : "사이드바 축소"} (Ctrl+B)`}>
-                {collapsed && !hoverExpanded ? <PanelLeftOpen size={17} /> : collapsed ? <><span>사이드바 펼쳐서 고정</span><PanelLeftOpen size={17} className="shrink-0" /></> : <><span>사이드바 축소</span><PanelLeftClose size={17} className="shrink-0" /></>}
-              </button> : null}
             </div>
           </div>
         </nav>

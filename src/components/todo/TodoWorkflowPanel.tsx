@@ -14,7 +14,7 @@ const FIELD_LABELS: Record<string, string> = {
   categoryId: "카테고리", completed: "완료", archived: "보관",
 };
 const STATE_LABELS: Record<string, string> = {
-  INBOX: "받은함", SCHEDULED: "일정", SOMEDAY: "언젠가", WAITING: "대기", TODO: "시작 전",
+  INBOX: "미계획", SCHEDULED: "일정", SOMEDAY: "언젠가", WAITING: "대기", TODO: "시작 전",
   IN_PROGRESS: "진행 중", BLOCKED: "보류", DONE: "완료", LOW: "낮음", MEDIUM: "보통", HIGH: "높음",
   NONE: "반복 없음", DAILY: "매일", WEEKLY: "매주", MONTHLY: "매월", WEEKDAY: "평일", WEEKEND: "주말",
 };

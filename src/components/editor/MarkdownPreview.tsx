@@ -1,3 +1,6 @@
+import { openExternalLink } from "../../lib/externalUrl";
+import { isMarkdownTableStart, markdownTableCells } from "../../lib/scratchpadEditorSafety";
+
 type MarkdownPreviewProps = {
   value: string;
   emptyText?: string;
@@ -12,25 +15,38 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
-const safeUrl = (url: string) => {
+const safeUrl = (url: string, image: boolean) => {
   try {
     const parsed = new URL(url);
-    return ["http:", "https:", "mailto:"].includes(parsed.protocol) ? parsed.toString() : "#";
+    if (parsed.username || parsed.password) return null;
+    return (parsed.protocol === "https:" || (!image && parsed.protocol === "http:")) ? escapeHtml(parsed.href) : null;
   } catch {
-    return "#";
+    return null;
   }
 };
 
+const renderEmphasis = (text: string) => escapeHtml(text)
+  .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+  .replace(/~~([^~]+)~~/g, "<del>$1</del>")
+  .replace(/_([^_]+)_/g, "<em>$1</em>");
+
 const renderInline = (source: string) => {
-  let html = escapeHtml(source);
-  html = html.replace(/`([^`]+)`/g, '<code class="rounded bg-ink-950 px-1 py-0.5 text-[0.85em] text-indigo-100">$1</code>');
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  html = html.replace(/_([^_]+)_/g, "<em>$1</em>");
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, url: string) => {
-    const href = safeUrl(url);
-    return `<a class="text-accent-300 underline decoration-accent-400/50 underline-offset-2 hover:text-accent-200" href="${href}" target="_blank" rel="noreferrer">${label}</a>`;
-  });
+  let html = "";
+  let offset = 0;
+  for (const match of source.matchAll(/`([^`]+)`|(!?)\[([^\]]*)\]\(([^)]+)\)/g)) {
+    const [raw, code, image, label, url] = match;
+    html += renderEmphasis(source.slice(offset, match.index));
+    offset = (match.index ?? 0) + raw.length;
+    if (code !== undefined) {
+      html += `<code class="rounded border border-ui-divider/60 bg-ui-inset px-1 py-0.5 text-[0.85em] text-ui-text">${escapeHtml(code)}</code>`;
+      continue;
+    }
+    const href = safeUrl(url, Boolean(image));
+    if (!href) html += escapeHtml(label);
+    else if (image) html += `<img src="${href}" alt="${escapeHtml(label)}" loading="lazy" referrerpolicy="no-referrer" class="max-w-full" />`;
+    else html += `<a class="text-accent-300 underline decoration-accent-400/50 underline-offset-2 hover:text-accent-200" href="${href}" target="_blank" rel="noreferrer">${renderEmphasis(label)}</a>`;
+  }
+  html += renderEmphasis(source.slice(offset));
   return html;
 };
 
@@ -87,6 +103,21 @@ export const renderMarkdownPreviewHtml = (value: string, emptyText = "비어 있
   for (let index = 0; index < lines.length; index += 1) {
     const fence = lines[index].trimStart().match(/^```([^`]*)$/);
     if (!fence) {
+      if (isMarkdownTableStart(lines[index], lines[index + 1] ?? "")) {
+        const headings = markdownTableCells(lines[index]);
+        const delimiter = markdownTableCells(lines[index + 1]);
+        const cells = (values: string[], tag: "th" | "td") => delimiter.map((align, column) => {
+          const alignment = align.endsWith(":") ? (align.startsWith(":") ? "center" : "right") : "left";
+          return `<${tag} class="border border-ui-divider px-2 py-1 text-${alignment}">${renderInline(values[column] ?? "")}</${tag}>`;
+        }).join("");
+        const rows: string[] = [];
+        index += 1;
+        while (lines[index + 1]?.includes("|") && lines[index + 1].trim()) {
+          rows.push(`<tr>${cells(markdownTableCells(lines[++index]), "td")}</tr>`);
+        }
+        html.push(`<div class="my-3 overflow-x-auto"><table class="border-collapse"><thead><tr>${cells(headings, "th")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`);
+        continue;
+      }
       html.push(renderLine(lines[index]));
       continue;
     }
@@ -107,6 +138,8 @@ export function MarkdownPreview({ value, emptyText = "비어 있음", className 
   return (
     <div
       className={`space-y-1 text-sm leading-6 text-ink-400 ${className}`}
+      onClick={openExternalLink}
+      onAuxClick={openExternalLink}
       dangerouslySetInnerHTML={{ __html: renderMarkdownPreviewHtml(value, emptyText) }}
     />
   );

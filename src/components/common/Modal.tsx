@@ -10,6 +10,7 @@ type ModalProps = {
   onClose: () => void;
   size?: "sm" | "md" | "lg";
   portal?: boolean;
+  closeOnBackdrop?: boolean;
   placement?: "center" | "right";
 };
 
@@ -32,7 +33,7 @@ const isVisible = (element: HTMLElement) =>
 const getVisibleFocusableElements = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)).filter(isVisible);
 
-export function Modal({ title, description, children, onClose, size = "md", placement = "center", portal = false }: ModalProps) {
+export function Modal({ title, description, children, onClose, size = "md", placement = "center", portal = false, closeOnBackdrop = false }: ModalProps) {
   const sizeClass = size === "lg" ? "max-w-3xl" : size === "sm" ? "max-w-sm" : "max-w-xl";
   const sidePanel = placement === "right";
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -110,7 +111,8 @@ export function Modal({ title, description, children, onClose, size = "md", plac
   }, []);
 
   const dialog = (
-    <div className={`fixed inset-0 z-[80] flex overflow-y-auto bg-black/70 backdrop-blur-sm ${sidePanel ? "justify-end" : "items-center justify-center px-3 py-4 sm:px-4"}`}>
+    <div className={`fixed inset-0 z-[80] flex overflow-y-auto bg-black/70 backdrop-blur-sm ${sidePanel ? "justify-end" : "items-center justify-center px-3 py-4 sm:px-4"}`}
+      onClick={closeOnBackdrop ? (event) => { if (event.target === event.currentTarget) onClose(); } : undefined}>
       <div
         ref={dialogRef}
         role="dialog"

@@ -1,15 +1,19 @@
 import { IconPicker } from "../components/common/IconPicker";
 import { IconRenderer } from "../components/common/IconRenderer";
-import { FormEvent, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { WorkspaceTabs } from "../components/layout/WorkspaceTabs";
 import { useWorkspaceTabs } from "../hooks/useWorkspaceTabs";
-import { Ellipsis, FolderKanban, Link2, ListPlus, Pencil, Pin, PinOff, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { Ellipsis, FolderKanban, Link2, ListPlus, PanelLeft, Pencil, Pin, PinOff, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { EmptyState } from "../components/common/EmptyState";
 import { PageHeader } from "../components/common/PageHeader";
 import { Button } from "../components/ui/Button";
 import { MarkdownEditor } from "../components/editor/MarkdownEditor";
 import { MarkdownPreview } from "../components/editor/MarkdownPreview";
-import { RichMarkdownEditor, type RichMarkdownHandle } from "../components/editor/RichMarkdownEditor";
+import { EditorFormatToolbar, useEditorWidth } from "../components/editor/EditorFormatToolbar";
+import { RichMarkdownEditor, type ActiveFormatState, type RichMarkdownHandle } from "../components/editor/RichMarkdownEditor";
+import { Modal } from "../components/common/Modal";
+import { planningStateLabels } from "../lib/todoLabels";
+import { uncheckedChecklistTitles } from "../lib/editor/checklist";
 import { requiresRawScratchpadEditing } from "../lib/scratchpadEditorSafety";
 import { markDraftRecovery, registerRecoveryDraft } from "../lib/desktopSafety";
 import { formatKoreanDate, todayKey } from "../lib/date";
@@ -42,7 +46,7 @@ const memoAccentStyle = (color?: string | null): CSSProperties =>
 // Existing unknown but valid colors are not normalized or silently replaced when editing.
 const resolveMemoColor = (color?: string | null) => safeMemoColor(color);
 
-type MemoDraft = { title: string; content: string; color: string; icon?: string; pinned: boolean; todoIds?: string[]; projectIds?: string[]; createdMemoId?: string; savedAt: number };
+type MemoDraft = { title: string; content: string; color: string; icon?: string; pinned: boolean; todoIds?: string[]; projectIds?: string[]; createdMemoId?: string; createId?: string; savedAt: number };
 
 const readDraft = (key: string, initial?: Memo): MemoDraft | null => {
   try {
@@ -61,9 +65,6 @@ const readDraft = (key: string, initial?: Memo): MemoDraft | null => {
 const memoDisplayTitle = (memo: Memo) =>
   memo.title || memo.content.split("\n").find((line) => line.trim())?.replace(/^[-#>*\s]+/, "").slice(0, 28) || "제목 없음";
 
-const uncheckedChecklistTitles = (content: string) =>
-  content.split("\n").map((line) => line.match(/^\s*-\s*\[\s\]\s+(.+)$/)?.[1]?.trim()).filter((value): value is string => Boolean(value));
-
 const toggleId = (ids: string[], id: string) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id];
 
 type MemoFormProps = {
@@ -79,17 +80,19 @@ type MemoFormProps = {
   large?: boolean;
   inline?: boolean;
   onColorPreview?: (memoId: string, color: string) => void;
+  onDirtyChange?: (memoId: string, dirty: boolean) => void;
+  onOpenTodo?: (id: string) => void;
+  onOpenProject?: (id: string) => void;
   draftKey: string;
 };
 
-function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedMemo, todos, projects, onCancel, onSaved, large = false, inline = false, onColorPreview, draftKey }: MemoFormProps) {
+function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedMemo, todos, projects, onCancel, onSaved, large = false, inline = false, onColorPreview, onDirtyChange, onOpenTodo, onOpenProject, draftKey }: MemoFormProps) {
   const initialDraft = useMemo(() => readDraft(draftKey, initial), [draftKey, initial]);
   const [title, setTitle] = useState(initialDraft?.title ?? initial?.title ?? "");
   const [content, setContent] = useState(initialDraft?.content ?? initial?.content ?? "");
   const [color, setColor] = useState(resolveMemoColor(initialDraft?.color ?? initial?.color));
   const [memoIcon, setMemoIcon] = useState(initialDraft?.icon ?? initial?.icon ?? "");
   // Keep the document header and list color in sync with the unsaved form color.
-  // Persistence still requires the existing explicit Save action.
   useEffect(() => {
     onColorPreview?.(initial?.id ?? "new", color);
   }, [initial?.id, color, onColorPreview]);
@@ -97,16 +100,22 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
   const [todoIds, setTodoIds] = useState<string[]>(initialDraft?.todoIds ?? initial?.todoIds ?? []);
   const [projectIds, setProjectIds] = useState<string[]>(initialDraft?.projectIds ?? initial?.projectIds ?? []);
   const createdMemoIdRef = useRef(initialDraft?.createdMemoId || "");
+  const createIdRef = useRef(initialDraft?.createId);
   const [linkQuery, setLinkQuery] = useState("");
   const [error, setError] = useState("");
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || 0);
   const [draftError, setDraftError] = useState("");
   const draftVersionRef = useRef(0);
   const lastDraftRef = useRef<MemoDraft | null>(null);
-  const baselineSignatureRef = useRef(JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds }));
+  const baselineSignatureRef = useRef(initialDraft ? "" : JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds }));
+  const mountedRef = useRef(true);
+  const [savedAt, setSavedAt] = useState(0);
   const changedSinceSaveRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const richEditorRef = useRef<RichMarkdownHandle | null>(null);
+  const rawEditorRef = useRef<Pick<RichMarkdownHandle, "action"> | null>(null);
+  const [activeFormat, setActiveFormat] = useState<ActiveFormatState>();
+  const { width, toggleWidth } = useEditorWidth();
   const [sourceMode, setSourceMode] = useState(
     () => requiresRawScratchpadEditing(initialDraft?.content ?? initial?.content ?? ""),
   );
@@ -126,20 +135,25 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
   // synchronously on note switch, even before the debounce interval expires.
   const currentSignature = JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds });
   changedSinceSaveRef.current = currentSignature !== baselineSignatureRef.current;
+  const isDirty = changedSinceSaveRef.current || isSubmitting;
+  useEffect(() => { onDirtyChange?.(initial?.id ?? "__new_memo__", isDirty); }, [initial?.id, isDirty, onDirtyChange]);
   lastDraftRef.current = { title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
-    createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now() };
+    createdMemoId: createdMemoIdRef.current || undefined, createId: createIdRef.current, savedAt: Date.now() };
   useEffect(() => {
+    mountedRef.current = true;
     const flush = () => {
-      if (submittingRef.current) return false;
       if (!changedSinceSaveRef.current || !lastDraftRef.current) return true;
       try {
-        localStorage.setItem(draftKey, JSON.stringify({ ...lastDraftRef.current, savedAt: Date.now() }));
+        localStorage.setItem(draftKey, JSON.stringify({
+          ...lastDraftRef.current, createdMemoId: createdMemoIdRef.current || undefined,
+          createId: createIdRef.current, savedAt: Date.now(),
+        }));
         markDraftRecovery(draftKey, true);
         return true;
       } catch { markDraftRecovery(draftKey, false); return false; }
     };
     const unregister = registerRecoveryDraft(flush);
-    return () => { flush(); unregister(); };
+    return () => { mountedRef.current = false; flush(); unregister(); };
   }, [draftKey]);
 
   useEffect(() => {
@@ -149,7 +163,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
       if (version !== draftVersionRef.current) return;
       const draft: MemoDraft = {
         title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
-        createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now(),
+        createdMemoId: createdMemoIdRef.current || undefined, createId: createIdRef.current, savedAt: Date.now(),
       };
       try {
         localStorage.setItem(draftKey, JSON.stringify(draft));
@@ -164,8 +178,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
     return () => window.clearTimeout(timer);
   }, [color, content, draftKey, memoIcon, pinned, title, todoIds, projectIds]);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     if (submittingRef.current) return;
 
     const contentValue = content.trim();
@@ -173,59 +186,71 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
 
     submittingRef.current = true;
     setIsSubmitting(true);
+    setError("");
+    if (!initial && !createdMemoIdRef.current) createIdRef.current ??= crypto.randomUUID();
+    const signature = currentSignature;
+    const snapshot: MemoDraft = {
+      title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
+      createdMemoId: createdMemoIdRef.current || undefined, createId: createIdRef.current, savedAt: Date.now(),
+    };
     // Write a synchronous recovery snapshot before any network request.
     draftVersionRef.current += 1;
     try {
-      const snapshot: MemoDraft = {
-        title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
-        createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now(),
-      };
       localStorage.setItem(draftKey, JSON.stringify(snapshot));
       setDraftSavedAt(snapshot.savedAt);
     } catch { setDraftError("로컬 초안을 저장하지 못했습니다. 서버 저장 실패 시 창을 닫지 마세요."); }
     try {
       const input: MemoInput = { title: title.trim() || undefined, content: contentValue, color, icon: memoIcon, pinned };
-      const saved = !initial && createdMemoIdRef.current
+      let saved = !initial && createdMemoIdRef.current
         ? await onRetryCreatedMemo(createdMemoIdRef.current, input)
-        : await onSubmit(input);
+        : await onSubmit({ ...input, createId: initial ? undefined : createIdRef.current });
+      if (!initial && saved && !createdMemoIdRef.current && (
+        saved.content !== input.content || (saved.title ?? "") !== (input.title ?? "") ||
+        resolveMemoColor(saved.color) !== color || (saved.icon ?? "") !== memoIcon || saved.pinned !== pinned
+      )) saved = await onRetryCreatedMemo(saved.id, input);
       if (!saved) { setError("메모를 저장하지 못했습니다. 내용을 유지했으니 다시 시도하세요."); return; }
       if (!initial) {
         createdMemoIdRef.current = saved.id;
-        // A successful memo create followed by link failure must not create a duplicate.
-        try {
-          localStorage.setItem(draftKey, JSON.stringify({
-            title, content, color, icon: memoIcon, pinned, todoIds, projectIds, createdMemoId: saved.id, savedAt: Date.now(),
-          } satisfies MemoDraft));
-        } catch { /* Existing in-memory memo ID still protects this session. */ }
       }
-      await onSaveLinks(saved.id, { todoIds, projectIds });
-      baselineSignatureRef.current = JSON.stringify({ title, content, color, icon: memoIcon, pinned, todoIds, projectIds });
+      if (JSON.stringify([todoIds, projectIds]) !== JSON.stringify([saved.todoIds, saved.projectIds])) {
+        await onSaveLinks(saved.id, { todoIds, projectIds });
+      }
+      if (!mountedRef.current) return;
+      baselineSignatureRef.current = signature;
+      if (currentSignatureRef.current !== signature) return;
       changedSinceSaveRef.current = false;
       draftVersionRef.current += 1;
       try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
       markDraftRecovery(draftKey, true);
       setDraftSavedAt(0);
       setError("");
+      setSavedAt(Date.now());
       onSaved?.(saved);
-      onCancel?.();
     } catch (err) {
-      // Server memo may be saved even when link synchronization fails.
-      // Keep its ID with the draft so retry updates, rather than creates.
-      try {
-        localStorage.setItem(draftKey, JSON.stringify({
-          title, content, color, icon: memoIcon, pinned, todoIds, projectIds,
-          createdMemoId: createdMemoIdRef.current || undefined, savedAt: Date.now(),
-        } satisfies MemoDraft));
-      } catch { setDraftError("브라우저 초안을 저장하지 못했습니다. 창을 닫지 말고 다시 시도해 주세요."); }
       setError(err instanceof Error ? err.message : "메모 또는 연결 항목 저장에 실패했습니다. 내용을 유지했습니다.");
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
+  const currentSignatureRef = useRef(currentSignature);
+  currentSignatureRef.current = currentSignature;
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    if (!changedSinceSaveRef.current || !content.trim() || isSubmitting || error) return;
+    const timer = window.setTimeout(() => void submitRef.current(), initial ? 800 : 1200);
+    return () => window.clearTimeout(timer);
+  }, [content, currentSignature, error, initial?.id, isSubmitting]);
 
   return (
-    <form onSubmit={submit} className={inline ? "memo-document-form" : "space-y-3"}>
+    <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className={inline ? "memo-document-form" : "space-y-3"}
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          void submit();
+        }
+      }}>
       <label className={inline ? "memo-document-title-label" : "block space-y-1 text-xs font-semibold text-ink-400"}><span className={inline ? "sr-only" : ""}>제목</span><input className={inline ? "memo-document-title-input" : "field text-sm font-semibold"} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="메모 제목" autoFocus={!initial} disabled={isSubmitting} /></label>
       <div className={inline ? "memo-document-metadata" : "grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"}>
         <fieldset className="min-w-0 space-y-1.5">
@@ -247,28 +272,9 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
         <label className="flex min-h-9 items-center gap-2 px-2 text-xs font-semibold text-ink-300"><input type="checkbox" checked={pinned} disabled={isSubmitting} onChange={(event) => setPinned(event.target.checked)} className="h-4 w-4 accent-accent-500" />고정</label>
       </div>
 
-      <section aria-label="메모 내용" className={inline ? "memo-edit-section memo-edit-section--inline space-y-2" : "memo-edit-section space-y-2"}>
+      <section aria-label="메모 내용" data-editor-width={width} className={inline ? "memo-edit-section memo-edit-section--inline space-y-2" : "memo-edit-section space-y-2"}>
         <div className="memo-rich-toolbar">
-          <span className="memo-rich-toolbar__label">내용</span>
-          {!showSource ? (
-            <div role="group" aria-label="메모 서식" className="memo-rich-toolbar__actions">
-              {([
-                { action: "h1", text: "H1", title: "제목" },
-                { action: "bullet", text: "• 목록", title: "글머리 목록" },
-                { action: "task", text: "☑", title: "체크리스트" },
-                { action: "quote", text: "❝", title: "인용" },
-                { action: "bold", text: "B", title: "굵게" },
-                { action: "italic", text: "I", title: "기울임" },
-                { action: "code", text: "</>", title: "인라인 코드" },
-                { action: "link", text: "링크", title: "링크 삽입" },
-              ] as const).map(({ action, text, title }) => (
-                <button key={action} type="button" title={title} aria-label={title}
-                  className="memo-rich-toolbar__action" onMouseDown={(event) => event.preventDefault()} onClick={() => richEditorRef.current?.action(action)}>
-                  {text}
-                </button>
-              ))}
-            </div>
-          ) : <span className="memo-rich-toolbar__mode">{sourcePreview ? "Markdown 서식 미리보기" : "Markdown 원본 편집"}</span>}
+          <button type="button" className="memo-rich-toolbar__source" onClick={toggleWidth} aria-pressed={width === "wide"}>전체 폭</button>
           {showSource ? <button type="button" className="memo-rich-toolbar__source" onClick={() => setSourcePreview((value) => !value)}
             aria-label={sourcePreview ? "Markdown 원본 편집" : "Markdown 서식 미리보기"}>{sourcePreview ? "원본 편집" : "서식 미리보기"}</button> : null}
           {!requiresSource ? <button type="button" className="memo-rich-toolbar__source" aria-pressed={showSource}
@@ -277,6 +283,8 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
             {showSource ? "시각 편집" : "원본"}
           </button> : null}
         </div>
+        {!(showSource && sourcePreview) ? <EditorFormatToolbar active={showSource ? undefined : activeFormat}
+          onAction={(action) => (showSource ? rawEditorRef : richEditorRef).current?.action(action)} /> : null}
         {requiresSource ? (
           <p className="memo-rich-compat" role="note">표·HTML·수식 등의 원본 보존을 위해 Markdown으로 편집합니다.</p>
         ) : null}
@@ -285,16 +293,26 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
             <MarkdownPreview value={content} />
           </div>
         ) : showSource ? (
-          <MarkdownEditor positionKey={draftKey} value={content} onChange={setContent} placeholder="- 떠오른 생각을 적어두세요"
+          <MarkdownEditor positionKey={draftKey} formatRef={rawEditorRef} className="editor-source-width" value={content} onChange={setContent} placeholder="- 떠오른 생각을 적어두세요"
             textareaClassName={large ? "min-h-[300px] max-h-[55vh]" : "min-h-36"} />
         ) : (
-          <RichMarkdownEditor ref={richEditorRef} variant="memo" positionKey={draftKey} markdown={content} onChange={setContent} readOnly={isSubmitting} />
+          <RichMarkdownEditor ref={richEditorRef} variant="memo" positionKey={draftKey} markdown={content} onChange={setContent} onActiveFormatChange={setActiveFormat} />
         )}
       </section>
 
+      {todoIds.length || projectIds.length ? <div className="flex flex-wrap gap-2" aria-label="연결된 항목">
+        {todoIds.map((id) => <span key={id} className="inline-flex items-center gap-1 rounded border border-ui-divider px-2 py-1 text-xs">
+          <button type="button" disabled={!onOpenTodo} onClick={() => onOpenTodo?.(id)}>{todos.find((todo) => todo.id === id)?.title ?? "할 일"}</button>
+          <button type="button" aria-label="할 일 연결 해제" onClick={() => setTodoIds((values) => values.filter((value) => value !== id))}><X size={12} /></button>
+        </span>)}
+        {projectIds.map((id) => <span key={id} className="inline-flex items-center gap-1 rounded border border-ui-divider px-2 py-1 text-xs">
+          <button type="button" disabled={!onOpenProject} onClick={() => onOpenProject?.(id)}>{projects.find((project) => project.id === id)?.name ?? "프로젝트"}</button>
+          <button type="button" aria-label="프로젝트 연결 해제" onClick={() => setProjectIds((values) => values.filter((value) => value !== id))}><X size={12} /></button>
+        </span>)}
+      </div> : null}
       <details className="border-t border-ui-divider py-3">
         <summary className="cursor-pointer list-none text-xs font-bold text-ink-300">
-          <span className="inline-flex items-center gap-2"><Link2 size={14} className="text-accent-300" />연결 · Todo {todoIds.length} · 프로젝트 {projectIds.length}</span>
+          <span className="inline-flex items-center gap-2"><Link2 size={14} className="text-accent-300" />연결 추가</span>
         </summary>
         <div className="mt-3 space-y-2">
           <input className="field" value={linkQuery} onChange={(event) => setLinkQuery(event.target.value)} placeholder="연결할 Todo 또는 프로젝트 검색" />
@@ -305,7 +323,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
                 {visibleTodos.length ? visibleTodos.map((todo) => (
                   <label key={todo.id} className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-xs text-ink-300 hover:bg-ink-800/70">
                     <input type="checkbox" checked={todoIds.includes(todo.id)} disabled={isSubmitting} onChange={() => setTodoIds((current) => toggleId(current, todo.id))} className="mt-0.5 h-4 w-4 accent-accent-500" />
-                    <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-200">{todo.title}</span><span className="text-ink-500">{todo.date}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-200">{todo.title}</span><span className="text-ink-500">{todo.date === "9999-12-31" ? planningStateLabels[todo.planningState] : todo.date}</span></span>
                   </label>
                 )) : <p className="px-2 py-3 text-center text-xs text-ink-600">연결할 Todo가 없습니다.</p>}
               </div>
@@ -328,7 +346,8 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
       <div className="flex min-h-5 flex-wrap items-center justify-between gap-3" aria-live="polite">
         {error ? <p role="alert" className="text-xs text-danger">{error}</p> : <span />}
         {draftError ? <p role="alert" className="text-xs text-danger">{draftError}</p> : null}
-        {draftSavedAt && !draftError ? <p className="text-xs text-ink-400" title="이 PC에 저장된 로컬 초안입니다. 저장 버튼을 누르면 서버에 반영됩니다.">로컬 초안 저장 · {new Date(draftSavedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} · 서버 저장 전</p> : null}
+        {draftSavedAt && !draftError && changedSinceSaveRef.current ? <p className="text-xs text-ink-400">로컬 초안 저장 · 서버 저장 대기</p> : null}
+        {savedAt && !changedSinceSaveRef.current ? <p className="text-xs text-ink-400">저장됨 · {new Date(savedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</p> : null}
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-ink-700/60 pt-3">
         {onCancel ? <button type="button" className="btn-secondary" onClick={onCancel} disabled={isSubmitting}><X size={15} />취소</button> : null}
@@ -365,7 +384,7 @@ const MemoCard = memo(function MemoCard({ memo, selected, colorPreview, onSelect
   const closeActions = () => { if (menuRef.current) menuRef.current.open = false; };
   const confirmDelete = () => {
     closeActions();
-    if (window.confirm("메모를 삭제할까요? 삭제 후 6초 동안 실행 취소할 수 있습니다.")) void onDelete(memo.id);
+    void onDelete(memo.id);
   };
   return (
     <article className="memo-note group min-w-0" data-selected={selected ? "true" : "false"} style={memoAccentStyle(colorPreview ?? memo.color)}>
@@ -435,7 +454,7 @@ const MemoCard = memo(function MemoCard({ memo, selected, colorPreview, onSelect
   );
 });
 
-export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTargetOpened, onAdd, onUpdate, onUpdateLinks, onDelete, onTogglePin, onAddTodo }: {
+export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTargetOpened, onAdd, onUpdate, onUpdateLinks, onDelete, onTogglePin, onAddTodo, onOpenTodo, onOpenProject }: {
   memos: Memo[];
   todos: Todo[];
   projects: Project[];
@@ -447,16 +466,41 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
   onDelete: (id: string) => unknown | Promise<unknown>;
   onTogglePin: (id: string) => unknown | Promise<unknown>;
   onAddTodo: (input: TodoInput) => Promise<Todo | undefined> | Todo | undefined;
+  onOpenTodo?: (id: string) => void;
+  onOpenProject?: (id: string) => void;
 }) {
   const NEW_MEMO = "__new_memo__";
   const { opened, activeId, closed, open: openTab, close: closeTab, showList, reopen, replace } = useWorkspaceTabs("memo");
   const creating = activeId === NEW_MEMO;
   const availableIds = [...memos.map((memo) => memo.id), NEW_MEMO];
   const [colorPreviews, setColorPreviews] = useState<Record<string, string>>({});
+  const [dirtyTabs, setDirtyTabs] = useState<ReadonlySet<string>>(new Set());
+  const [split, setSplit] = useState(() => {
+    try { return localStorage.getItem("dark-todo-planner:memo-split") === "1"; } catch { return false; }
+  });
+  const [checklist, setChecklist] = useState<{ memo: Memo; titles: string[] } | null>(null);
+  const [converting, setConverting] = useState(false);
+  const updateDirty = useCallback((id: string, dirty: boolean) => {
+    setDirtyTabs((current) => {
+      if (current.has(id) === dirty) return current;
+      const next = new Set(current);
+      if (dirty) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const closeMemoTab = (id: string) => {
+    closeTab(id);
+    setColorPreviews((current) => {
+      const next = { ...current };
+      delete next[id === NEW_MEMO ? "new" : id];
+      return next;
+    });
+  };
   const openedMemos = opened.flatMap((id) => {
-    if (id === NEW_MEMO) return [{ id, title: "새 메모", color: memoDisplayColor(colorPreviews.new), icon: undefined }];
+    if (id === NEW_MEMO) return [{ id, title: "새 메모", color: memoDisplayColor(colorPreviews.new), icon: undefined, dirty: dirtyTabs.has(id) }];
     const memo = memos.find((item) => item.id === id);
-    return memo ? [{ id, title: memoDisplayTitle(memo), color: memoDisplayColor(colorPreviews[id] ?? memo.color), icon: memo.icon }] : [];
+    return memo ? [{ id, title: memoDisplayTitle(memo), color: memoDisplayColor(colorPreviews[id] ?? memo.color), icon: memo.icon, dirty: dirtyTabs.has(id) }] : [];
   });
   const handleColorPreview = useCallback((id: string, nextColor: string) => {
     setColorPreviews((current) => current[id] === nextColor
@@ -484,7 +528,7 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
       delete next[memo.id];
       return next;
     });
-    if (creating) replace(NEW_MEMO, memo.id);
+    if (creating) { replace(NEW_MEMO, memo.id); updateDirty(NEW_MEMO, false); }
     setSaveMessage("메모를 서버에 저장했습니다.");
   };
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase("ko-KR");
@@ -521,7 +565,7 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
   }, [onAddTodo, onUpdateLinks]);
 
   const createChecklistTodos = useCallback(async (memo: Memo, titles: string[]) => {
-    if (!titles.length || !window.confirm(`미완료 체크리스트 ${titles.length}개를 오늘 Todo로 만들까요?`)) return;
+    if (!titles.length) return;
     const createdIds: string[] = [];
     for (const title of titles) {
       const todo = await onAddTodo({ title, memo: memo.title ? `원본 메모: ${memo.title}` : "메모 체크리스트에서 생성", date: todayKey() });
@@ -534,20 +578,25 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
   const renderCard = (note: Memo) => <MemoCard key={note.id} memo={note}
     selected={!creating && selectedMemo?.id === note.id} colorPreview={colorPreviews[note.id]}
     onSelect={selectMemo} onDelete={onDelete} onTogglePin={onTogglePin} onEdit={selectMemo}
-    onCreateTodo={createTodoFromMemo} onCreateChecklistTodos={createChecklistTodos} />;
+    onCreateTodo={createTodoFromMemo} onCreateChecklistTodos={(memo, titles) => setChecklist({ memo, titles })} />;
+  const hasEditor = creating || Boolean(selectedMemo);
+  const editorCallbacks = { onOpenTodo, onOpenProject, onDirtyChange: updateDirty, onColorPreview: handleColorPreview, onSaved: showSaved };
 
   return (
     <div className="page-shell memo-page memo-page--workspace">
       <PageHeader title="메모"
         meta={`전체 ${memos.length}개`}
-        actions={<Button variant="secondary" className="memo-action-button" onClick={() => openTab(NEW_MEMO)}><Plus size={16} aria-hidden="true" />새 메모</Button>}
+        actions={<><button className="btn-secondary hidden xl:inline-flex" type="button" aria-pressed={split} onClick={() => {
+          try { localStorage.setItem("dark-todo-planner:memo-split", split ? "0" : "1"); } catch { /* Optional preference. */ }
+          setSplit(!split);
+        }}><PanelLeft size={15} />목록 패널</button><Button variant="secondary" className="memo-action-button" onClick={() => openTab(NEW_MEMO)}><Plus size={16} aria-hidden="true" />새 메모</Button></>}
       />
       {conversionMessage ? <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-xs font-semibold text-success" role="status">{conversionMessage}</div> : null}
       <WorkspaceTabs label="메모 작업 탭" items={openedMemos} activeId={activeId}
-        onList={showList} onSelect={openTab} onClose={closeTab}
+        onList={showList} onSelect={openTab} onClose={closeMemoTab}
         onReopen={() => reopen(availableIds)} canReopen={closed.some((id) => availableIds.includes(id))} />
-      <div className="memo-workspace memo-workspace--editor memo-workspace--tabs">
-        {!creating && !selectedMemo ? <section className="memo-collections" aria-label="메모 목록">
+      <div className={`memo-workspace memo-workspace--editor memo-workspace--tabs ${split && hasEditor ? "memo-workspace--split" : ""}`}>
+        {!hasEditor || split ? <section className={`memo-collections ${hasEditor ? "max-xl:hidden" : ""}`} aria-label="메모 목록">
           <div className="memo-list-heading">
             <span>내 메모</span>
             <span>{filteredMemos.length}개</span>
@@ -578,23 +627,22 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
             <div className="memo-list-empty"><EmptyState title={memos.length ? "검색 결과가 없습니다." : "아직 메모가 없습니다."} description={memos.length ? "검색어나 필터를 변경해 보세요." : "상단의 새 메모 버튼으로 시작할 수 있습니다."} /></div>
           )}
         </section> : null}
-        {creating || selectedMemo ? <aside className="memo-document-pane"
+        {hasEditor ? <aside className="memo-document-pane" onKeyDown={(event) => {
+          if (activeId && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "w" && !event.nativeEvent.isComposing) {
+            event.preventDefault(); closeMemoTab(activeId);
+          }
+        }}
           style={creating ? memoAccentStyle(colorPreviews.new) : memoAccentStyle(selectedMemo ? (colorPreviews[selectedMemo.id] ?? selectedMemo.color) : undefined)}
           aria-label="메모 편집기" aria-busy={switchingMemo}>
           {creating ? (
             <>
-              <div className="memo-document-heading"><span className="memo-document-heading__eyebrow">새 문서</span><span className="memo-document-heading__hint">Markdown · Tiptap</span></div>
-              <MemoForm key="new" inline onColorPreview={handleColorPreview} draftKey={`${DRAFT_PREFIX}new`} submitLabel="메모 저장" todos={todos} projects={projects} onSaveLinks={onUpdateLinks} onRetryCreatedMemo={onUpdate} onSubmit={onAdd} onSaved={showSaved} onCancel={() => closeTab(NEW_MEMO)} />
+              <MemoForm key="new" inline {...editorCallbacks} draftKey={`${DRAFT_PREFIX}new`} submitLabel="메모 저장" todos={todos} projects={projects} onSaveLinks={onUpdateLinks} onRetryCreatedMemo={onUpdate} onSubmit={onAdd} onCancel={() => closeMemoTab(NEW_MEMO)} />
             </>
           ) : switchingMemo ? (
             <div className="memo-document-loading" role="status" aria-live="polite">메모를 여는 중…</div>
           ) : selectedMemo ? (
             <>
-              <div className="memo-document-heading">
-                <span className="memo-document-heading__eyebrow"><span className="memo-document-heading__color" aria-hidden="true" />문서 편집</span>
-                <span className="memo-document-heading__hint">{formatKoreanDate(selectedMemo.updatedAt, "yyyy.MM.dd 수정")}</span>
-              </div>
-              <MemoForm key={selectedMemo.id} inline initial={selectedMemo} onColorPreview={handleColorPreview} draftKey={`${DRAFT_PREFIX}${selectedMemo.id}`} submitLabel="저장" large todos={todos} projects={projects} onSaveLinks={onUpdateLinks} onRetryCreatedMemo={onUpdate} onSubmit={(input) => onUpdate(selectedMemo.id, input)} onSaved={showSaved} />
+              <MemoForm key={selectedMemo.id} inline initial={selectedMemo} {...editorCallbacks} draftKey={`${DRAFT_PREFIX}${selectedMemo.id}`} submitLabel="저장" large todos={todos} projects={projects} onSaveLinks={onUpdateLinks} onRetryCreatedMemo={onUpdate} onSubmit={(input) => onUpdate(selectedMemo.id, input)} />
             </>
           ) : (
             <div className="memo-document-empty">
@@ -607,6 +655,17 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
         </aside> : null}
       </div>
       <p role="status" className="sr-only">{saveMessage}</p>
+      {checklist ? <Modal title="체크리스트를 할 일로 만들기" description={`미완료 항목 ${checklist.titles.length}개를 오늘 할 일로 추가합니다.`} onClose={() => { if (!converting) setChecklist(null); }}>
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" type="button" disabled={converting} onClick={() => setChecklist(null)}>취소</button>
+          <button className="btn-primary" type="button" disabled={converting} onClick={async () => {
+            setConverting(true);
+            try { await createChecklistTodos(checklist.memo, checklist.titles); }
+            catch { setConversionMessage("일부 할 일 또는 메모 연결을 저장하지 못했습니다."); }
+            finally { setConverting(false); setChecklist(null); }
+          }}>오늘에 추가</button>
+        </div>
+      </Modal> : null}
     </div>
   );
 }

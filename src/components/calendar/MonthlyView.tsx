@@ -201,13 +201,15 @@ export function MonthlyView({
             onClick={() => { setPanelOpen(false); setQuickAdd(false); }} />
           <div ref={selectedPanelRef} tabIndex={-1}
             className="calendar-month-panel calendar-v4-date-drawer min-w-0">
-            <UnscheduledCalendarTodos todos={todos} />
+            <UnscheduledCalendarTodos todos={todos} onAssign={(todo) => moveTodo(todo.id, selectedDate)} />
             <MonthlySidePanel
               selectedDate={selectedDate}
               monthEndLabel={selectedMonthEndLabel}
               selectedTodos={selectedTodos}
               selectedEvents={selectedEvents}
               categories={categories}
+              projects={projects}
+              todos={todos}
               quickAdd={quickAdd}
               onCancelQuickAdd={() => setQuickAdd(false)}
               onStartQuickAdd={() => openQuickAdd(selectedDate)}

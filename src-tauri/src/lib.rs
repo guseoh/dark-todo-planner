@@ -190,8 +190,29 @@ fn trusted_github_link(value: &str) -> Result<Url, String> {
 
 #[tauri::command]
 fn desktop_open_github(url: String) -> Result<(), String> {
+    open_in_windows_browser(trusted_github_link(&url)?)
+}
+
+fn external_http_url(value: &str) -> Result<Url, String> {
+    if value.chars().any(char::is_control) {
+        return Err("잘못된 외부 링크입니다.".into());
+    }
+    let url = Url::parse(value).map_err(|_| "잘못된 외부 링크입니다.")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host().is_none()
+        || !url.username().is_empty() || url.password().is_some()
+    {
+        return Err("허용되지 않은 외부 링크입니다.".into());
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+fn desktop_open_external_url(url: String) -> Result<(), String> {
+    open_in_windows_browser(external_http_url(&url)?)
+}
+
+fn open_in_windows_browser(url: Url) -> Result<(), String> {
     if cfg!(feature = "qa") { return Err("QA 빌드에서는 외부 브라우저를 열지 않습니다.".into()); }
-    let url = trusted_github_link(&url)?;
     #[cfg(windows)]
     {
         // Pass the URL as one argument, never interpolate it into a shell command.
@@ -270,7 +291,7 @@ pub fn run() {
         .manage(ApiClient { client, jar })
         .manage(UpdateGate::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_open_github])
+        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_open_github, desktop_open_external_url])
         .setup(move |app| {
             #[cfg(windows)]
             if let Some(signal) = show_signal {
@@ -287,9 +308,8 @@ pub fn run() {
                 tauri_plugin_global_shortcut::Builder::new()
                     .with_handler(move |app, shortcut, event| {
                         if shortcut == &quick_add && event.state() == ShortcutState::Pressed {
+                            show_main_window(app);
                             if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
                                 let _ = window.emit("tern-open-quick-add", ());
                             }
                         }
@@ -316,16 +336,14 @@ pub fn run() {
                 match event.id().as_ref() {
                     "open" => show_main_window(app),
                     "check" => {
+                        show_main_window(app);
                         if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
                             let _ = window.emit("tern-check-update", ());
                         }
                     }
                     "quit" => {
+                        show_main_window(app);
                         if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
                             let _ = window.emit("tern-request-quit", ());
                         }
                     },
@@ -390,6 +408,15 @@ mod github_link_tests {
         assert!(trusted_github_link("https://github.com/owner/repo/issues/3").is_ok());
         for value in ["http://github.com/o/r/pull/1", "https://evil.example/o/r/pull/1", "https://github.com@evil.example/o/r/pull/1", "https://user@github.com/o/r/pull/1", "https://github.com/o/r/pull/1?x=1", "https://github.com/o/r/pull/%31", "file:///C:/Windows"] {
             assert!(trusted_github_link(value).is_err());
+        }
+    }
+    #[test]
+    fn external_url_requires_http_without_credentials() {
+        for value in ["https://example.com/page", "http://example.com"] {
+            assert!(external_http_url(value).is_ok(), "{value}");
+        }
+        for value in ["file:///C:/temp/file", "javascript:alert(1)", "https://user@example.com", "https://example.com/\npath", "/relative"] {
+            assert!(external_http_url(value).is_err(), "{value}");
         }
     }
 }

@@ -21,7 +21,10 @@ import type { Todo } from "./types/todo";
 import type { TodoProjectLinkChange } from "./types/todoProjectLinks";
 
 const TODO_UNDO_MS = 5000;
-const UNDOABLE_UPDATE_FIELDS = new Set(["date", "planningState", "priority", "workflowStatus", "completed", "title", "categoryId", "projectId", "milestoneId"]);
+const UNDOABLE_UPDATE_FIELDS = new Set([
+  "date", "dueDate", "memo", "planningState", "priority", "workflowStatus", "completed", "title",
+  "categoryId", "projectId", "milestoneId", "referenceUrl", "referenceLabel", "blockReason", "unblockCondition",
+]);
 const undoToastClass = "flex items-center justify-between gap-3 rounded-lg border border-ui-divider bg-ui-elevated px-3 py-2.5 text-sm text-ui-text";
 
 type PendingTodoUndo = {
@@ -146,11 +149,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
   useEffect(() => {
     if (activeView !== "today") return;
-    const media = window.matchMedia("(min-width: 1280px)");
-    const load = () => { if (media.matches) void planner.loadGoals().catch(() => undefined); };
-    load();
-    media.addEventListener("change", load);
-    return () => media.removeEventListener("change", load);
+    void planner.loadGoals().catch(() => undefined);
   }, [activeView, planner.loadGoals]);
 
   // A tab can remain open across the 03:00 planner-day boundary.
@@ -220,10 +219,14 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
   }, []);
 
   const openSearchResult = (kind: "Todo" | "메모" | "프로젝트", id: string) => {
-    setSearchTodoId(kind === "Todo" ? id : null);
+    if (kind === "Todo") {
+      setSearchTodoId(id);
+      return;
+    }
+    setSearchTodoId(null);
     setSearchMemoId(kind === "메모" ? id : null);
     setSearchProjectId(kind === "프로젝트" ? id : null);
-    navigateToView(kind === "Todo" ? "all" : kind === "메모" ? "memo" : "projects");
+    navigateToView(kind === "메모" ? "memo" : "projects");
   };
 
   const openQuickAdd = () => {
@@ -366,7 +369,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
             {planner.loadedOnce ? (
               <>
                 {planner.backgroundOrOperationError ? <ErrorBanner message={planner.backgroundOrOperationError} onRetry={planner.loadAll} /> : null}
-                <AppContent activeView={activeView} calendarMode={calendarMode} calendarDate={calendarDate ?? todayKey()} onCalendarDateChange={changeCalendarDate} onCalendarModeChange={changeCalendarMode} planner={planner} onToggleTodo={toggleTodoWithUndo} onUpdateTodo={updateTodoWithUndo} onBulkUpdateTodos={bulkUpdateWithUndo} focusedMemoId={searchMemoId} focusedProjectId={searchProjectId} onFocusedItemOpened={clearOpenedSearchTarget} onOpenDayClose={() => setShowDayClose(true)} onDetachTodo={detachTodoWithUndo} onOpenProjectTodos={(id) => navigateToView("all", "month", id)} onOpenMemo={(id) => openSearchResult("메모", id)} onOpenTodo={(id) => setSearchTodoId(id)} allProjectId={allProjectId} />
+                <AppContent activeView={activeView} calendarMode={calendarMode} calendarDate={calendarDate ?? todayKey()} onCalendarDateChange={changeCalendarDate} onCalendarModeChange={changeCalendarMode} planner={planner} onToggleTodo={toggleTodoWithUndo} onUpdateTodo={updateTodoWithUndo} onBulkUpdateTodos={bulkUpdateWithUndo} focusedMemoId={searchMemoId} focusedProjectId={searchProjectId} onFocusedItemOpened={clearOpenedSearchTarget} onOpenDayClose={() => setShowDayClose(true)} onDetachTodo={detachTodoWithUndo} onOpenProjectTodos={(id) => navigateToView("all", "month", id)} onOpenMemo={(id) => openSearchResult("메모", id)} onOpenProject={(id) => openSearchResult("프로젝트", id)} onOpenTodo={(id) => setSearchTodoId(id)} allProjectId={allProjectId} />
               </>
             ) : null}
           </main>
@@ -384,14 +387,21 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {showDayClose ? <DayCloseModal recordTodos={planner.allTodos} todos={todayOpenTodos} completedCount={planner.getTodayTodos().filter((todo) => todo.completed && !todo.archived).length} onClose={() => setShowDayClose(false)} onApply={applyDayClose} /> : null}
         {showTodoShortcuts ? (
-          <Modal title="할 일 단축키" onClose={() => setShowTodoShortcuts(false)}>
+          <Modal title="할 일 단축키" closeOnBackdrop onClose={() => setShowTodoShortcuts(false)}>
+            <h3 className="mb-2 text-sm font-semibold text-ui-text">전역 단축키</h3>
+            <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt>Ctrl+K</dt><dd>검색 및 명령</dd>
+              <dt>Ctrl+Shift+K</dt><dd>빠른 할 일 추가</dd>
+              <dt>Ctrl+B</dt><dd>왼쪽 사이드바 전환</dd>
+              <dt>Ctrl+Shift+B</dt><dd>오른쪽 사이드바 전환</dd>
+            </dl>
+            <h3 className="mb-2 text-sm font-semibold text-ui-text">할 일 목록</h3>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt>j / k</dt><dd>다음 / 이전 할 일 선택</dd>
               <dt>x</dt><dd>완료 상태 전환</dd>
               <dt>t</dt><dd>오늘로 이동</dd>
               <dt>e</dt><dd>수정</dd>
               <dt>Delete</dt><dd>삭제</dd>
-              <dt>f</dt><dd>오늘 화면에서 집중 작업에 넣기 / 빼기</dd>
               <dt>s</dt><dd>이 할 일의 시간 측정 시작 / 정지</dd>
             </dl>
           </Modal>

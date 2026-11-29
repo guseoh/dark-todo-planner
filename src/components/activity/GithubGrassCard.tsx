@@ -47,7 +47,7 @@ export function GithubGrassCard() {
         </p>
       ) : null}
       {open && data ? (
-        <Modal title="GitHub 잔디" description="최근 365일 공개 기여 기록입니다." size="lg" onClose={() => setOpen(false)}>
+        <Modal title="GitHub 잔디" description="최근 365일 공개 기여 기록입니다." size="lg" closeOnBackdrop onClose={() => setOpen(false)}>
           <ActivityHeatmap days={data.days} sourceLabel={sourceLabel} />
           <div className="mt-3 flex justify-end">
             <a href={GITHUB_PROFILE} target="_blank" rel="noreferrer" className="btn-secondary text-xs">

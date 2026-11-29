@@ -63,7 +63,7 @@ const storedProjectResources = (value: unknown) => {
   try { return projectResourcesOf(JSON.parse(value)); } catch { return []; }
 };
 
-function addBulkInsert(env: Bindings, statements: D1PreparedStatement[], table: string, columns: readonly string[], rows: SqlValue[][]) {
+export function addBulkInsert(env: Bindings, statements: D1PreparedStatement[], table: string, columns: readonly string[], rows: SqlValue[][]) {
   if (rows.length === 0) return;
   const rowsPerStatement = Math.max(1, Math.floor(MAX_BINDINGS_PER_STATEMENT / columns.length));
   for (let index = 0; index < rows.length; index += rowsPerStatement) {
@@ -71,6 +71,14 @@ function addBulkInsert(env: Bindings, statements: D1PreparedStatement[], table: 
     const placeholders = chunk.map(() => `(${columns.map(() => "?").join(",")})`).join(",");
     statements.push(env.DB.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES ${placeholders}`).bind(...chunk.flat()));
   }
+}
+
+function backupReferenceUrl(value: unknown) {
+  if (typeof value !== "string" || !value.trim() || value.length > 2048) return null;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch { return null; }
 }
 
 async function buildBackup(env: Bindings, userId: string) {
@@ -198,6 +206,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
     const milestoneId = projectId && item.milestoneId && milestoneIds.has(String(item.milestoneId)) ? String(item.milestoneId) : null;
     const parentTodoId = item.parentTodoId && allTodoIds.has(String(item.parentTodoId)) && String(item.parentTodoId) !== id ? String(item.parentTodoId) : null;
     const completed = Boolean(item.completed);
+    const referenceUrl = backupReferenceUrl(item.referenceUrl);
     todoRows.push([
       id, userId, categoryId, projectId, milestoneId, parentTodoId, String(item.title), optional(item.memo as string),
       optional(item.blockReason as string), optional(item.unblockCondition as string), String(item.date), optional(item.dueDate as string),
@@ -206,6 +215,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
       completed ? "DONE" : enumValue(item.workflowStatus, ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"], "TODO"),
       enumValue(item.priority, ["LOW", "MEDIUM", "HIGH"], "MEDIUM"), bool(item.completed), enumValue(item.repeat, ["NONE", "DAILY", "WEEKLY", "MONTHLY", "WEEKDAY", "WEEKEND"], "NONE"),
       bool(item.archived), item.archivedAt ? String(item.archivedAt) : null, Number(item.order) || 0, dateValue(item.createdAt, now), dateValue(item.updatedAt, now),
+      referenceUrl, referenceUrl && typeof item.referenceLabel === "string" ? item.referenceLabel.trim().slice(0, 80) || null : null,
     ]);
     imported.todos++;
     for (const name of tagsOf(item.tags)) {
@@ -281,7 +291,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
   addBulkInsert(env, statements, "projects", ["id", "user_id", "name", "description", "status", "color", "icon", "default_category_id", "start_date", "target_date", "resources_json", "archived", "archived_at", "sort_order", "created_at", "updated_at"], projectRows);
   addBulkInsert(env, statements, "project_decisions", ["id", "user_id", "project_id", "title", "decision", "rationale", "decided_at", "created_at", "updated_at"], projectDecisionRows);
   addBulkInsert(env, statements, "milestones", ["id", "user_id", "project_id", "title", "description", "target_date", "status", "sort_order", "created_at", "updated_at"], milestoneRows);
-  addBulkInsert(env, statements, "todos", ["id", "user_id", "category_id", "project_id", "milestone_id", "parent_todo_id", "title", "memo", "block_reason", "unblock_condition", "date", "due_date", "start_time", "end_time", "estimate_minutes", "planning_state", "workflow_status", "priority", "completed", "repeat", "archived", "archived_at", "sort_order", "created_at", "updated_at"], todoRows);
+  addBulkInsert(env, statements, "todos", ["id", "user_id", "category_id", "project_id", "milestone_id", "parent_todo_id", "title", "memo", "block_reason", "unblock_condition", "date", "due_date", "start_time", "end_time", "estimate_minutes", "planning_state", "workflow_status", "priority", "completed", "repeat", "archived", "archived_at", "sort_order", "created_at", "updated_at", "reference_url", "reference_label"], todoRows);
   addBulkInsert(env, statements, "tags", ["id", "user_id", "name", "created_at", "updated_at"], tagRows);
   addBulkInsert(env, statements, "todo_tags", ["todo_id", "tag_id"], todoTagRows);
   addBulkInsert(env, statements, "topics", ["id", "user_id", "title", "memo", "status", "tags_json", "icon", "created_at", "updated_at"], topicRows);

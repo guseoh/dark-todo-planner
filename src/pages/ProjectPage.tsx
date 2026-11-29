@@ -2,6 +2,7 @@ import { IconPicker } from "../components/common/IconPicker";
 import { IconRenderer } from "../components/common/IconRenderer";
 import { Modal } from "../components/common/Modal";
 import { entityColors, getEntityColor } from "../lib/entityColor";
+import { workflowStatusLabels } from "../lib/todoLabels";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, CheckCircle2, CircleDot, ExternalLink, MoreHorizontal, PauseCircle, Pencil, Plus, Save, Target, Trash2, X } from "lucide-react";
 import { ProjectDecisionLog } from "../components/project/ProjectDecisionLog";
@@ -119,6 +120,8 @@ export function ProjectPage({
   const [newName, setNewName] = useState("");
   const [milestoneTitle, setMilestoneTitle] = useState("");
   const [milestoneDate, setMilestoneDate] = useState("");
+  const [milestoneEdit, setMilestoneEdit] = useState<{ id: string; title: string; targetDate: string } | null>(null);
+  const [savingMilestone, setSavingMilestone] = useState(false);
   const [editingProject, setEditingProject] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -275,6 +278,20 @@ export function ProjectPage({
     setMilestoneDate("");
   };
 
+  const saveMilestone = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!milestoneEdit?.title.trim() || !selected || selected.archived || savingMilestone) return;
+    setSavingMilestone(true);
+    try {
+      const saved = await onUpdateMilestone(milestoneEdit.id, {
+        title: milestoneEdit.title.trim(), targetDate: milestoneEdit.targetDate || undefined,
+      });
+      if (saved) setMilestoneEdit(null);
+    } finally {
+      setSavingMilestone(false);
+    }
+  };
+
   return (
     <div className="page-shell project-page">
       <PageHeader title="프로젝트"
@@ -362,6 +379,12 @@ export function ProjectPage({
               </div>
             </div>
 
+            <details key={selected.id} className="mt-3 border-t border-ui-divider pt-3 text-sm text-ui-secondary">
+              <summary className="cursor-pointer font-semibold text-ui-text">프로젝트 개요 · {projectTodos.filter((todo) => todo.completed).length}/{projectTodos.length} 완료</summary>
+              {selected.startDate ? <p className="mt-2">시작일 {selected.startDate}</p> : null}
+              {selected.description ? <p className="mt-2 whitespace-pre-wrap break-words">{selected.description}</p> : null}
+            </details>
+
             {editingProject ? (
               <form className="mt-4 grid gap-3 border-t border-ui-divider pt-4 lg:grid-cols-2" onSubmit={saveProjectInfo}>
                 <label className="text-xs font-semibold text-ink-400">프로젝트 이름<input className="field mt-1.5" value={projectName} onChange={(event) => setProjectName(event.target.value)} maxLength={120} /></label>
@@ -430,7 +453,7 @@ export function ProjectPage({
             }}
           /></Modal> : null}
 
-          {projectDialog === "milestones" ? <Modal title="마일스톤 관리" onClose={() => setProjectDialog(null)}><section className="py-2">
+          {projectDialog === "milestones" ? <Modal title="마일스톤 관리" onClose={() => { setMilestoneEdit(null); setProjectDialog(null); }}><section className="py-2">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2"><Target size={17} className="text-accent-300" /><h3 className="font-bold text-ink-100">마일스톤</h3></div>
               {projectTodos.length ? <span className="text-xs text-ink-400">미지정 Todo {unassignedMilestoneTodos}개</span> : null}
@@ -452,7 +475,7 @@ export function ProjectPage({
                 return (
                   <div key={milestone.id} className="border-b border-ink-700/35 py-3">
                     <div className="flex items-start gap-2">
-                      <button type="button" className="icon-btn h-9 w-9 shrink-0 rounded-md" onClick={() => void onUpdateMilestone(milestone.id, { status: milestone.status === "DONE" ? "TODO" : "DONE" })} aria-label="마일스톤 완료 토글">
+                      <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0 rounded-md" onClick={() => void onUpdateMilestone(milestone.id, { status: milestone.status === "DONE" ? "TODO" : "DONE" })} aria-label="마일스톤 완료 토글">
                         {milestone.status === "DONE" ? <CheckCircle2 size={16} className="text-success" /> : <CircleDot size={16} />}
                       </button>
                       <div className="min-w-0 flex-1">
@@ -465,20 +488,27 @@ export function ProjectPage({
                           <span>Todo {milestoneTodos.length}개</span>
                         </div>
                       </div>
-                      <button type="button" className="icon-btn h-9 w-9 shrink-0 rounded-md hover:text-danger" onClick={() => window.confirm("마일스톤을 삭제할까요? 연결된 Todo의 마일스톤 지정은 해제됩니다.") && void onDeleteMilestone(milestone.id)} aria-label="마일스톤 삭제"><Trash2 size={14} /></button>
+                      <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0" onClick={() => setMilestoneEdit({ id: milestone.id, title: milestone.title, targetDate: milestone.targetDate || "" })} aria-label="마일스톤 수정"><Pencil size={14} /></button>
+                      <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0 rounded-md hover:text-danger" onClick={() => window.confirm("마일스톤을 삭제할까요? 연결된 Todo의 마일스톤 지정은 해제됩니다.") && void onDeleteMilestone(milestone.id)} aria-label="마일스톤 삭제"><Trash2 size={14} /></button>
                     </div>
 
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-800">
                       <div className="h-full bg-accent-500 transition-[width]" style={{ width: `${milestoneProgress}%` }} />
                     </div>
 
+                    {!selected.archived && milestoneEdit?.id === milestone.id ? <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={saveMilestone}>
+                      <input className="field min-w-0 flex-1" aria-label="마일스톤 제목" value={milestoneEdit.title} onChange={(event) => setMilestoneEdit({ ...milestoneEdit, title: event.target.value })} disabled={savingMilestone} autoFocus required />
+                      <input className="field w-auto" type="date" aria-label="마일스톤 목표일" value={milestoneEdit.targetDate} onChange={(event) => setMilestoneEdit({ ...milestoneEdit, targetDate: event.target.value })} disabled={savingMilestone} />
+                      <button className="btn-primary" type="submit" disabled={savingMilestone || !milestoneEdit.title.trim()}>저장</button>
+                      <button className="btn-secondary" type="button" disabled={savingMilestone} onClick={() => setMilestoneEdit(null)}>취소</button>
+                    </form> : null}
                     {milestoneTodos.length ? (
                       <div className="mt-3 space-y-1.5 border-t border-ink-800/70 pt-2.5">
                         {milestoneTodos.map((todo) => (
                           <div key={todo.id} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-ink-900/45">
                             <button type="button" onClick={() => onToggleTodo(todo.id)} className={`h-3.5 w-3.5 shrink-0 rounded-full border ${todo.completed ? "border-success bg-success" : "border-ink-600"}`} aria-label={`${todo.title} 완료 토글`} />
                             <span className={`min-w-0 flex-1 truncate ${todo.completed ? "text-ink-500 line-through" : "text-ink-300"}`}>{todo.title}</span>
-                            <span className="shrink-0 text-xs text-ink-400">{todo.workflowStatus}</span>
+                            <span className="shrink-0 text-xs text-ink-400">{workflowStatusLabels[todo.workflowStatus]}</span>
                           </div>
                         ))}
                       </div>

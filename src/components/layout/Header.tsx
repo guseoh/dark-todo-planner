@@ -1,6 +1,7 @@
 import { AlertCircle, CalendarCheck2, Github, LogOut, Plus, Search, UserRound } from "lucide-react";
 import { useRef } from "react";
 import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
+import { openExternalLink } from "../../lib/externalUrl";
 import { Button } from "../ui/Button";
 import { HeaderTimer } from "../timer/HeaderTimer";
 
@@ -32,9 +33,9 @@ export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearc
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2">
           {storageStatus === "offline" ? (
-            <div className="hidden items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger md:flex">
-              <AlertCircle size={14} />
-              <span>서버 연결 오류</span>
+            <div role="status" title="서버 연결 오류" className="flex items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">
+              <AlertCircle size={14} aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">서버 연결 오류</span>
             </div>
           ) : null}
           {onSearch ? (
@@ -53,8 +54,8 @@ export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearc
           <details ref={accountMenuRef} className="relative">
             <summary className="ui-icon-button ui-icon-button--neutral h-9 w-9 list-none cursor-pointer" aria-label="계정 메뉴" title="계정 메뉴"><UserRound size={17} /></summary>
             <div className="absolute right-0 top-full z-50 mt-2 min-w-40 rounded-md border border-ui-divider bg-ui-elevated p-1.5 shadow-lg">
-              <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer"
-                className="ui-button ui-button--ghost w-full justify-start px-3 text-left text-xs" title="GitHub 저장소 열기" onClick={closeAccountMenu}>
+              <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" onAuxClick={openExternalLink}
+                className="ui-button ui-button--ghost w-full justify-start px-3 text-left text-xs" title="GitHub 저장소 열기" onClick={(event) => { openExternalLink(event); closeAccountMenu(); }}>
                 <Github size={15} />GitHub 저장소
               </a>
               <button type="button" onClick={() => { closeAccountMenu(); void onLogout(); }} className="ui-button ui-button--ghost w-full justify-start px-3 text-left">

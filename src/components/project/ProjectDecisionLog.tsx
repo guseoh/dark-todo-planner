@@ -72,7 +72,7 @@ export function ProjectDecisionLog({ projectId, archived, decisions, onAdd, onDe
                 <p className="mt-2 text-sm text-ink-200">{item.decision}</p>
                 {item.rationale ? <p className="mt-2 text-xs text-ink-500">근거: {item.rationale}</p> : null}
               </div>
-              <button type="button" className="icon-btn h-9 w-9 rounded-md hover:text-red-200" onClick={() => window.confirm("이 의사결정 기록을 삭제할까요?") && void onDelete(item.id)} aria-label="의사결정 기록 삭제">
+              <button type="button" className="icon-btn h-9 w-9 rounded-md hover:text-danger" onClick={() => window.confirm("이 의사결정 기록을 삭제할까요?") && void onDelete(item.id)} aria-label="의사결정 기록 삭제">
                 <Trash2 size={14} />
               </button>
             </div>
