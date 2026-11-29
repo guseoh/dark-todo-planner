@@ -137,7 +137,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownHandle, {
     selectedText: () => editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n") : "",
     action: (action) => {
       if (!editor) return;
-      const chain = editor.chain().focus();
+      const chain = editor.chain().focus(undefined, { scrollIntoView: false });
       switch (action) {
         case "h1": chain.toggleHeading({ level: 1 }).run(); break;
         case "h2": chain.toggleHeading({ level: 2 }).run(); break;

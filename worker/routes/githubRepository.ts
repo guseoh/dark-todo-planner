@@ -43,6 +43,48 @@ export function githubReadHeaders(url: URL, token?: string): Headers {
   if (token) headers.set("Authorization", `Bearer ${token}`);
   return headers;
 }
+type GithubFailureCode = "INVALID_REPOSITORY" | "AUTHENTICATION_FAILED" | "ACCESS_DENIED" | "REPOSITORY_NOT_FOUND" | "RATE_LIMITED" | "TIMEOUT" | "NETWORK_ERROR" | "UPSTREAM_ERROR";
+
+class GithubFailure extends Error {
+  constructor(readonly code: GithubFailureCode, message: string, readonly status: 400 | 429 | 502 | 503 | 504, readonly retryAfter?: number) { super(message); }
+  payload() { return { code: this.code, message: this.message, ...(this.retryAfter !== undefined ? { retryAfter: this.retryAfter } : {}) }; }
+}
+
+export function classifyGithubResponse(status: number, headers: Headers, now = Date.now()): GithubFailure {
+  const retry = headers.get("Retry-After");
+  const reset = headers.get("X-RateLimit-Reset");
+  const remaining = headers.get("X-RateLimit-Remaining");
+  const rateLimited = status === 429 || (status === 403 && (remaining === "0" || retry !== null));
+  if (rateLimited) {
+    const seconds = retry !== null ? (/^\d+$/.test(retry) ? Number(retry) : Math.ceil((Date.parse(retry) - now) / 1000)) : remaining === "0" && reset !== null ? Math.ceil(Number(reset) - now / 1000) : NaN;
+    return new GithubFailure("RATE_LIMITED", "GitHub API 요청 한도를 초과했습니다. 잠시 후 다시 시도하세요.", 429, Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : undefined);
+  }
+  // Never forward upstream 401: the app reserves 401 for its own session expiry.
+  if (status === 401) return new GithubFailure("AUTHENTICATION_FAILED", "GitHub 인증 정보가 유효하지 않습니다. Worker 토큰을 확인하세요.", 502);
+  if (status === 403) return new GithubFailure("ACCESS_DENIED", "GitHub 읽기 권한 또는 요청 제한을 확인하세요.", 502);
+  if (status === 404) return new GithubFailure("REPOSITORY_NOT_FOUND", "GitHub 저장소 또는 항목이 없거나 읽기 권한이 없습니다. 주소·허용 목록·권한을 확인하세요.", 502);
+  return new GithubFailure("UPSTREAM_ERROR", "GitHub 응답을 처리하지 못했습니다. 잠시 후 다시 시도하세요.", 502);
+}
+
+function githubFailure(cause: unknown): GithubFailure {
+  if (cause instanceof GithubFailure) return cause;
+  return new GithubFailure("UPSTREAM_ERROR", "GitHub 응답을 처리하지 못했습니다. 잠시 후 다시 시도하세요.", 502);
+}
+
+async function githubFetch(url: URL, token?: string): Promise<Response> {
+  const signal = AbortSignal.timeout(10_000);
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: githubReadHeaders(url, token), redirect: "error", signal });
+  } catch {
+    throw signal.aborted
+      ? new GithubFailure("TIMEOUT", "GitHub 서버 응답 시간이 초과되었습니다.", 504)
+      : new GithubFailure("NETWORK_ERROR", "GitHub 서버에 연결하지 못했습니다.", 503);
+  }
+  if (!response.ok) throw classifyGithubResponse(response.status, response.headers);
+  return response;
+}
+
 type Result = { items: GithubItem[]; fetchedAt: string; limited: boolean; authenticated: boolean };
 const cache = new Map<string, { expires: number; data: Result }>();
 const inFlight = new Map<string, Promise<Result>>();
@@ -53,7 +95,7 @@ export const githubRepositoryRoutes = new Hono<{ Bindings: Bindings; Variables: 
 githubRepositoryRoutes.get("/github/repositories/:owner/:repo/:kind", async (c) => {
   const { owner, repo, kind } = c.req.param();
   const url = githubListUrl(owner, repo, kind, c.req.query("state") ?? "open", Number(c.req.query("page") ?? 1));
-  if (!url) return c.json({ message: "저장소 또는 조회 조건이 올바르지 않습니다." }, 400);
+  if (!url) return c.json({ code: "INVALID_REPOSITORY", message: "저장소 또는 조회 조건이 올바르지 않습니다." }, 400);
   const token = repositoryCredential(c.env, owner, repo);
   const key = url.toString();
   const hit = token ? undefined : cache.get(key);
@@ -62,11 +104,10 @@ githubRepositoryRoutes.get("/github/repositories/:owner/:repo/:kind", async (c) 
     // Authenticated data is never retained in shared caches or shared in-flight promises.
     let request = token ? undefined : inFlight.get(key);
     if (!request) {
-      if (inFlight.size + authenticatedLists >= 8) return c.json({ message: "GitHub 조회가 많습니다. 잠시 후 다시 시도하세요." }, 429);
+      if (inFlight.size + authenticatedLists >= 8) return c.json({ code: "RATE_LIMITED", message: "GitHub 조회가 많습니다. 잠시 후 다시 시도하세요." }, 429);
       if (token) authenticatedLists += 1;
       request = (async () => {
-        const response = await fetch(url, { headers: githubReadHeaders(url, token), redirect: "error", signal: AbortSignal.timeout(10_000) });
-        if (!response.ok) throw new Error(String(response.status));
+        const response = await githubFetch(url, token);
         const data: Result = { items: normalizeGithubItems(await response.json(), owner, repo, kind as "issues" | "pulls"), fetchedAt: new Date().toISOString(), limited: Boolean(response.headers.get("Link")?.includes('rel="next"')), authenticated: Boolean(token) };
         if (!token) { if (cache.size >= 100) cache.delete(cache.keys().next().value!); cache.set(key, { expires: Date.now() + TTL, data }); }
         return data;
@@ -74,8 +115,9 @@ githubRepositoryRoutes.get("/github/repositories/:owner/:repo/:kind", async (c) 
       if (!token) inFlight.set(key, request);
     }
     return c.json(await request);
-  } catch {
-    return c.json({ message: "GitHub 저장소를 조회하지 못했습니다. 주소·읽기 권한·허용 목록·요청 한도를 확인해 주세요." }, 503);
+  } catch (cause) {
+    const failure = githubFailure(cause);
+    return c.json(failure.payload(), failure.status);
   }
 });
 
@@ -103,14 +145,13 @@ export function normalizeReviewStates(value: unknown): PRDetails["reviews"] {
   return [...byUser.values()].map(({ user, state }) => ({ user, state }));
 }
 async function githubJson(url: URL, token?: string) {
-  const response = await fetch(url, { headers: githubReadHeaders(url, token), redirect: "error", signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error("GitHub response error");
+  const response = await githubFetch(url, token);
   return { body: await response.json() as any, limited: Boolean(response.headers.get("Link")?.includes('rel="next"')) };
 }
 githubRepositoryRoutes.get("/github/repositories/:owner/:repo/pulls/:number/details", async (c) => {
   const { owner, repo, number } = c.req.param();
   const root = githubListUrl(owner, repo, "pulls", "all");
-  if (!root || !/^[1-9][0-9]{0,9}$/.test(number)) return c.json({ message: "잘못된 PR 번호입니다." }, 400);
+  if (!root || !/^[1-9][0-9]{0,9}$/.test(number)) return c.json({ code: "INVALID_REPOSITORY", message: "잘못된 PR 번호입니다." }, 400);
   const url = new URL(root.pathname + "/" + number, root.origin);
   const token = repositoryCredential(c.env, owner, repo);
   const key = url.toString();
@@ -119,7 +160,7 @@ githubRepositoryRoutes.get("/github/repositories/:owner/:repo/pulls/:number/deta
   try {
     let request = token ? undefined : detailsInFlight.get(key);
     if (!request) {
-      if (detailsInFlight.size + authenticatedDetails >= 3) return c.json({ message: "GitHub 조회가 많습니다. 잠시 후 다시 시도하세요." }, 429);
+      if (detailsInFlight.size + authenticatedDetails >= 3) return c.json({ code: "RATE_LIMITED", message: "GitHub 조회가 많습니다. 잠시 후 다시 시도하세요." }, 429);
       if (token) authenticatedDetails += 1;
       request = (async () => {
         const { body: pr } = await githubJson(url, token);
@@ -149,7 +190,8 @@ githubRepositoryRoutes.get("/github/repositories/:owner/:repo/pulls/:number/deta
       if (!token) detailsInFlight.set(key, request);
     }
     return c.json(await request);
-  } catch {
-    return c.json({ message: "PR 리뷰 또는 CI 정보를 조회하지 못했습니다. GitHub 요청 한도나 읽기 권한을 확인하세요." }, 503);
+  } catch (cause) {
+    const failure = githubFailure(cause);
+    return c.json(failure.payload(), failure.status);
   }
 });

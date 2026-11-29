@@ -6,6 +6,8 @@ import { useEffect, type RefObject } from "react";
  */
 export function useDismissibleDetails(ref: RefObject<HTMLDetailsElement | null>, resetKey?: unknown) {
   useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
     const close = (restoreFocus: boolean) => {
       const element = ref.current;
       if (!element?.open) return;
@@ -16,15 +18,27 @@ export function useDismissibleDetails(ref: RefObject<HTMLDetailsElement | null>,
       if (!ref.current?.contains(event.target as Node)) close(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && ref.current?.open) close(ref.current.contains(document.activeElement));
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && ref.current?.open) close(ref.current.contains(document.activeElement));
     };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
+    // Only open menus need global listeners (a Kanban can contain many cards).
+    const detach = () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [ref]);
+    const sync = () => {
+      detach();
+      if (element.open) {
+        document.addEventListener("pointerdown", onPointerDown);
+        document.addEventListener("keydown", onKeyDown);
+      }
+    };
+    element.addEventListener("toggle", sync);
+    sync();
+    return () => {
+      element.removeEventListener("toggle", sync);
+      detach();
+    };
+  }, [ref, resetKey]);
 
   useEffect(() => {
     if (ref.current) ref.current.open = false;

@@ -259,7 +259,7 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
                 { action: "link", text: "링크", title: "링크 삽입" },
               ] as const).map(({ action, text, title }) => (
                 <button key={action} type="button" title={title} aria-label={title}
-                  className="memo-rich-toolbar__action" onClick={() => richEditorRef.current?.action(action)}>
+                  className="memo-rich-toolbar__action" onMouseDown={(event) => event.preventDefault()} onClick={() => richEditorRef.current?.action(action)}>
                   {text}
                 </button>
               ))}

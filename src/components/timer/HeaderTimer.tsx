@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { Play, Square } from "lucide-react";
 import { getEntityColor } from "../../lib/entityColor";
 import { formatClock } from "../../lib/timeTracking";
@@ -14,6 +15,7 @@ function QuickStart() {
   const timer = useTimeTracking();
   const quick = useTodoQuickActions();
   const menuRef = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(menuRef);
   if (!timer || !quick) return null;
   const categories = quick.categories;
   const projects = quick.projects.filter((project) => !project.archived);

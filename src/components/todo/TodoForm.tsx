@@ -289,6 +289,16 @@ export function TodoForm({
           event.preventDefault();
           return;
         }
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && !composing) {
+          const openMenu = [dateMenuRef, priorityMenuRef, projectMenuRef, categoryMenuRef].find((menu) => menu.current?.open);
+          if (openMenu?.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeMenus();
+            openMenu.current.querySelector("summary")?.focus();
+            return;
+          }
+        }
         if (event.key === "Escape" && onCancel && !saving && !event.nativeEvent.isComposing && !composing) {
           event.preventDefault();
           onCancel();
@@ -296,8 +306,7 @@ export function TodoForm({
         }
         if (event.key === "Escape" && collapsible && !alwaysOpen && !saving && !event.nativeEvent.isComposing && !composing) {
           event.preventDefault();
-          if ([dateMenuRef, priorityMenuRef, projectMenuRef, categoryMenuRef].some((menu) => menu.current?.open)) closeMenus();
-          else closeComposer();
+          closeComposer();
         }
       }}>
       <div className="todo-composer-form__main">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { githubListUrl, normalizeGithubItems, normalizeReviewStates, repositoryCredential, githubReadHeaders } from "./githubRepository";
+import { githubListUrl, normalizeGithubItems, normalizeReviewStates, repositoryCredential, githubReadHeaders, classifyGithubResponse } from "./githubRepository";
 describe("GitHub repository reader", () => {
   it("restricts upstream host, route and query", () => {
     expect(githubListUrl("owner", "repo", "pulls", "all")?.hostname).toBe("api.github.com");
@@ -44,5 +44,19 @@ describe("repository authentication", () => {
     expect(githubReadHeaders(url).has("Authorization")).toBe(false);
     expect(githubReadHeaders(url, "test-only").get("Authorization")).toBe("Bearer test-only");
     expect(() => githubReadHeaders(new URL("https://evil.example/repos/a/b"), "test-only")).toThrow();
+  });
+});
+
+describe("GitHub upstream error classification", () => {
+  it("does not expire the Tern session on upstream authentication failure", () => {
+    expect(classifyGithubResponse(401, new Headers())).toMatchObject({ code: "AUTHENTICATION_FAILED", status: 502 });
+    expect(classifyGithubResponse(404, new Headers())).toMatchObject({ code: "REPOSITORY_NOT_FOUND", status: 502 });
+  });
+  it("distinguishes rate limits from permission failures and handles retry headers", () => {
+    expect(classifyGithubResponse(403, new Headers())).toMatchObject({ code: "ACCESS_DENIED" });
+    expect(classifyGithubResponse(403, new Headers({ "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "120" }), 100_000)).toMatchObject({ code: "RATE_LIMITED", status: 429, retryAfter: 20 });
+    expect(classifyGithubResponse(403, new Headers({ "Retry-After": "30" }))).toMatchObject({ code: "RATE_LIMITED", retryAfter: 30 });
+    expect(classifyGithubResponse(429, new Headers({ "Retry-After": "invalid" })).retryAfter).toBeUndefined();
+    expect(classifyGithubResponse(500, new Headers())).toMatchObject({ code: "UPSTREAM_ERROR", status: 502 });
   });
 });
