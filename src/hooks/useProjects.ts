@@ -99,6 +99,7 @@ export function useProjects() {
           status: updates.status ?? existing.status,
           color: hasOwn(updates, "color") ? updates.color : existing.color,
           icon: hasOwn(updates, "icon") ? updates.icon : existing.icon,
+          defaultCategoryId: hasOwn(updates, "defaultCategoryId") ? updates.defaultCategoryId : existing.defaultCategoryId,
           startDate: hasOwn(updates, "startDate") ? updates.startDate : existing.startDate,
           targetDate: hasOwn(updates, "targetDate") ? updates.targetDate : existing.targetDate,
           resources: hasOwn(updates, "resources") ? updates.resources : existing.resources,

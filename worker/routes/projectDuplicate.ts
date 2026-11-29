@@ -51,6 +51,7 @@ projectDuplicateRoutes.post("/projects/:id/duplicate", async (c) => {
     status: "PLANNING" as const,
     color: source.color,
     icon: source.icon,
+    defaultCategoryId: source.defaultCategoryId,
     startDate: null,
     targetDate: null,
     archived: false,

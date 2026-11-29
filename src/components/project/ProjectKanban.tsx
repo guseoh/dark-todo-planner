@@ -476,7 +476,7 @@ export function ProjectKanban({ project, todos, milestones, categories = [], pro
         onAddSubtask={async (parent, title) => {
           const scheduled = parent.planningState === "SCHEDULED";
           return onAddTodo({
-            title, projectId: project.id, milestoneId: parent.milestoneId, parentTodoId: parent.id,
+            title, projectId: project.id, categoryId: parent.categoryId, milestoneId: parent.milestoneId, parentTodoId: parent.id,
             date: scheduled ? parent.date : today, planningState: scheduled ? "SCHEDULED" : "INBOX",
             priority: parent.priority,
           });

@@ -15,6 +15,7 @@ export type Project = {
   status: ProjectStatus;
   color?: string;
   icon?: string;
+  defaultCategoryId?: string;
   startDate?: string;
   targetDate?: string;
   resources?: ProjectResource[];
@@ -31,6 +32,7 @@ export type ProjectInput = {
   status?: ProjectStatus;
   color?: string;
   icon?: string;
+  defaultCategoryId?: string | null;
   startDate?: string;
   targetDate?: string;
   resources?: ProjectResource[];

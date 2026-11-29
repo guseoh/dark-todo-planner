@@ -86,3 +86,21 @@ describe("QA project time summary", () => {
     expect(await (await qaFetch("/api/time-summary?from=2026-11-25&to=2026-11-25")).json()).toEqual({ byProject: [], totalMinutes: 0 });
   });
 });
+
+describe("Phase 2 entity defaults", () => {
+  it("inherits project category on creation and keeps existing Todo classification", async () => {
+    const qaFetch = createQaFetch();
+    const created = await (await qaFetch("/api/offline/todos/phase2", request("PUT", { title: "new", projectId: "qa-project" }))).json();
+    expect(created.todo.categoryId).toBe("qa-study");
+    const edited = await (await qaFetch("/api/todos/phase2", request("PUT", { title: "edited", projectId: "qa-project", categoryId: null }))).json();
+    expect(edited.todo.categoryId).toBeUndefined();
+  });
+  it("persists icons and project category through legacy updates", async () => {
+    const qaFetch = createQaFetch();
+    const project = await (await qaFetch("/api/projects/qa-project", request("PUT", { name: "updated" }))).json();
+    expect(project.project).toMatchObject({ defaultCategoryId: "qa-study", icon: "lucide:Folder" });
+    const memo = await (await qaFetch("/api/memos", request("POST", { content: "new memo", icon: "lucide:BookOpen" }))).json();
+    const edited = await (await qaFetch("/api/memos/" + memo.memo.id, request("PUT", { content: "updated" }))).json();
+    expect(edited.memo.icon).toBe("lucide:BookOpen");
+  });
+});

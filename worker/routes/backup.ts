@@ -169,7 +169,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
     const id = String(item.id); projectIds.add(id);
     projectRows.push([
       id, userId, String(item.name), optional(item.description as string), enumValue(item.status, ["PLANNING", "ACTIVE", "ON_HOLD", "DONE"], "ACTIVE"),
-      String(item.color || "#6366f1"), normalizeIcon(item.icon as string), optional(item.startDate as string), optional(item.targetDate as string), JSON.stringify(projectResourcesOf(item.resources)), bool(item.archived), item.archivedAt ? String(item.archivedAt) : null,
+      String(item.color || "#6366f1"), normalizeIcon(item.icon as string), item.defaultCategoryId && categoryIds.has(String(item.defaultCategoryId)) ? String(item.defaultCategoryId) : null, optional(item.startDate as string), optional(item.targetDate as string), JSON.stringify(projectResourcesOf(item.resources)), bool(item.archived), item.archivedAt ? String(item.archivedAt) : null,
       Number(item.order) || 0, dateValue(item.createdAt, now), dateValue(item.updatedAt, now),
     ]);
     imported.projects++;
@@ -243,7 +243,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
     if (!item.id || !item.content) continue;
     const id = String(item.id);
     memoIds.add(id);
-    memoRows.push([id, userId, optional(item.title as string), String(item.content), optional(item.color as string), bool(item.pinned), dateValue(item.createdAt, now), dateValue(item.updatedAt, now)]); imported.memos++;
+    memoRows.push([id, userId, optional(item.title as string), String(item.content), optional(item.color as string), normalizeIcon(item.icon as string), bool(item.pinned), dateValue(item.createdAt, now), dateValue(item.updatedAt, now)]); imported.memos++;
   }
 
   const relationData = normalizeBackupV8Relations(data, { projectIds, todoIds, memoIds }, now);
@@ -278,7 +278,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
   ];
 
   addBulkInsert(env, statements, "categories", ["id", "user_id", "name", "description", "color", "icon", "sort_order", "created_at", "updated_at"], categoryRows);
-  addBulkInsert(env, statements, "projects", ["id", "user_id", "name", "description", "status", "color", "icon", "start_date", "target_date", "resources_json", "archived", "archived_at", "sort_order", "created_at", "updated_at"], projectRows);
+  addBulkInsert(env, statements, "projects", ["id", "user_id", "name", "description", "status", "color", "icon", "default_category_id", "start_date", "target_date", "resources_json", "archived", "archived_at", "sort_order", "created_at", "updated_at"], projectRows);
   addBulkInsert(env, statements, "project_decisions", ["id", "user_id", "project_id", "title", "decision", "rationale", "decided_at", "created_at", "updated_at"], projectDecisionRows);
   addBulkInsert(env, statements, "milestones", ["id", "user_id", "project_id", "title", "description", "target_date", "status", "sort_order", "created_at", "updated_at"], milestoneRows);
   addBulkInsert(env, statements, "todos", ["id", "user_id", "category_id", "project_id", "milestone_id", "parent_todo_id", "title", "memo", "block_reason", "unblock_condition", "date", "due_date", "start_time", "end_time", "estimate_minutes", "planning_state", "workflow_status", "priority", "completed", "repeat", "archived", "archived_at", "sort_order", "created_at", "updated_at"], todoRows);
@@ -287,7 +287,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
   addBulkInsert(env, statements, "topics", ["id", "user_id", "title", "memo", "status", "tags_json", "icon", "created_at", "updated_at"], topicRows);
   addBulkInsert(env, statements, "topic_links", ["id", "topic_id", "title", "url", "description", "created_at", "updated_at"], topicLinkRows);
   addBulkInsert(env, statements, "music_links", ["id", "user_id", "title", "url", "provider", "memo", "created_at", "updated_at"], musicRows);
-  addBulkInsert(env, statements, "memos", ["id", "user_id", "title", "content", "color", "pinned", "created_at", "updated_at"], memoRows);
+  addBulkInsert(env, statements, "memos", ["id", "user_id", "title", "content", "color", "icon", "pinned", "created_at", "updated_at"], memoRows);
   addBulkInsert(env, statements, "memo_todo_links", ["memo_id", "todo_id", "created_at"], memoTodoLinkRows);
   addBulkInsert(env, statements, "memo_project_links", ["memo_id", "project_id", "created_at"], memoProjectLinkRows);
   addBulkInsert(env, statements, "reflections", ["id", "user_id", "date", "type", "sections_json", "content", "created_at", "updated_at"], reflectionRows);
