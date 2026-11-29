@@ -104,3 +104,21 @@ describe("Phase 2 entity defaults", () => {
     expect(edited.memo.icon).toBe("lucide:BookOpen");
   });
 });
+
+describe("integrated QA report isolation", () => {
+  it("reflects fixture Todo completion and never sends externally", async () => {
+    const qaFetch = createQaFetch(() => Date.parse("2026-11-29T12:00:00Z"));
+    const spy = vi.spyOn(globalThis, "fetch");
+    try {
+      await qaFetch("/api/planner-settings", request("PUT", { reminderTodayEnabled: true }));
+      const before = await (await qaFetch("/api/discord-report/preview")).json();
+      expect(before.configured).toBe(false);
+      expect(before.payload.embeds[0].fields[0].value).toContain("0/2 완료");
+      await qaFetch("/api/todos/qa-todo-1/completion", request("PUT", { completed: true }));
+      const after = await (await qaFetch("/api/discord-report/preview")).json();
+      expect(after.payload.embeds[0].fields[0].value).toContain("1/2 완료 · 50%");
+      expect((await qaFetch("/api/discord-report/test", request("POST"))).status).toBe(409);
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+});

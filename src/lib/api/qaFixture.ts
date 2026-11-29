@@ -184,7 +184,36 @@ return async (input, init) => {
     if (method === "PATCH" && existing && action === "pin") { existing.pinned = !existing.pinned; return json({ memo: existing }); }
     if (method === "DELETE" && existing && !action) { memos.splice(memos.indexOf(existing), 1); return ok(); }
   }
-  if (path === "/api/discord-report/preview" && method === "GET") return json({ configured: false, enabled: settings.reminderTodayEnabled || settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled, wouldSend: false, payload: { content: "QA 리포트", allowed_mentions: { parse: [] }, embeds: [{ title: "QA 일일 리포트", description: "예시 데이터 · 외부 연결 없음", color: 0x67BE9B, fields: [{ name: "오늘 예정 작업", value: "1/2 완료 · 50%", inline: true }, { name: "측정 시간", value: "1시간 30분", inline: true }], footer: { text: "실제 Discord 발송 없음" } }] } });
+  if (path === "/api/discord-report/preview" && method === "GET") {
+    const date = todayKey(new Date(now()));
+    const today = todos.filter(todo => todo.date === date && todo.planningState === "SCHEDULED" && (!todo.archived || todo.completed));
+    const done = today.filter(todo => todo.completed).length;
+    const pending = today.filter(todo => !todo.completed && !todo.archived);
+    const enabled = settings.reminderTodayEnabled || settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled;
+    const targets = settings.reminderTodayEnabled ? pending : [];
+    const minutes = entries.filter(entry => entry.plannerDate === date).reduce((sum, entry) => sum + entry.durationMinutes, 0);
+    const duration = (value: number) => `${Math.floor(value / 60)}시간 ${value % 60}분`;
+    const groups = (key: "projectId" | "categoryId", labels: Array<{ id: string; name: string }>, fallback: string) => {
+      const counts = new Map<string, { total: number; done: number }>();
+      for (const todo of today) {
+        const name = labels.find(item => item.id === todo[key])?.name ?? fallback;
+        const count = counts.get(name) ?? { total: 0, done: 0 };
+        count.total++; if (todo.completed) count.done++;
+        counts.set(name, count);
+      }
+      return [...counts].slice(0, 5).map(([name, count]) => `• ${name} · ${count.done}/${count.total}`).join("\n") || "오늘 예정 작업 없음";
+    };
+    return json({ configured: false, enabled, wouldSend: enabled && (targets.length > 0 || settings.reminderSendEmpty),
+      payload: { content: "QA 리포트", allowed_mentions: { parse: [] }, embeds: [{ title: "QA 일일 리포트",
+        description: date + " · 예시 데이터 · 외부 연결 없음", color: targets.length ? 0xE5B66D : 0x67BE9B,
+        fields: [
+          { name: "오늘 예정 작업", value: `${done}/${today.length} 완료 · ${today.length ? Math.round(done * 100 / today.length) + "%" : "예정 없음"}\n미완료 ${pending.length}개`, inline: true },
+          { name: "측정 시간", value: duration(minutes) + (settings.dailyGoalMinutes > 0 ? ` / 목표 ${duration(settings.dailyGoalMinutes)} · ${Math.round(minutes * 100 / settings.dailyGoalMinutes)}%` : " · 목표 미설정"), inline: true },
+          { name: `알림 대상 미완료 · ${targets.length}개`, value: targets.slice(0, 5).map(todo => "• " + todo.title).join("\n") || "알림 대상 없음" },
+          { name: "프로젝트별 완료 / 예정", value: groups("projectId", projects, "프로젝트 없음"), inline: true },
+          { name: "카테고리별 완료 / 예정", value: groups("categoryId", categories, "미분류"), inline: true },
+        ], footer: { text: "실제 Discord 발송 없음 · QA 예시의 오늘 일정 및 저장된 시간만 집계" } }] } });
+  }
   if (path === "/api/discord-report/test" && method === "POST") return json({ message: "QA에서는 외부 발송을 차단합니다." }, 409);
   if (path === "/api/planner-settings" && ["PUT", "PATCH"].includes(method)) { settings = { ...settings, ...body }; return json({ plannerSettings: settings }); }
   if (collection === "reflections" && key === "daily" && action && method === "PUT" && typeof body.content === "string") {

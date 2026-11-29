@@ -3,6 +3,8 @@ import { USER_ID } from "../auth";
 import {
   buildDiscordReminderPayload,
   buildDailyReport,
+  createDiscordSender,
+  DiscordDeliveryUnknown,
   isReportDue,
   normalizeReportMinute,
   createD1NotificationStore,
@@ -342,5 +344,34 @@ describe("daily Discord report", () => {
     expect(await store.claim("2026-07-28", "discord-test")).not.toBeNull();
     expect(await store.claim("2026-07-28", "discord")).not.toBeNull();
     expect(await store.claim("2026-07-28", "discord-test")).toBeNull();
+  });
+});
+
+describe("uncertain Discord delivery", () => {
+  it("retains the claim on an ambiguous response, without claiming success", async () => {
+    const store = createStore();
+    const send = vi.fn(async () => { throw new DiscordDeliveryUnknown(); });
+    const input = { webhookUrl: "configured", plannerDate: "2026-07-28", now: new Date("2026-07-28T12:00:00Z"),
+      loadTodos: async () => [todo("pending")], store, send, logError: vi.fn() };
+    expect(await executeIncompleteTodoReminder(input)).toEqual({ status: "delivery-unknown", count: 1 });
+    expect(await executeIncompleteTodoReminder(input)).toEqual({ status: "duplicate", count: 1 });
+    expect(store.release).not.toHaveBeenCalled();
+    expect(store.markSent).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("classifies network errors and upstream failures without leaking the webhook", async () => {
+    const payload = buildDiscordReminderPayload([todo("pending")], "2026-07-28");
+    const send = createDiscordSender("https://example.invalid/private-webhook");
+    const spy = vi.spyOn(globalThis, "fetch");
+    try {
+      spy.mockRejectedValueOnce(new Error("https://example.invalid/private-webhook"));
+      await expect(send(payload)).rejects.toBeInstanceOf(DiscordDeliveryUnknown);
+      spy.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      await expect(send(payload)).rejects.toBeInstanceOf(DiscordDeliveryUnknown);
+      spy.mockResolvedValueOnce(new Response(null, { status: 429 }));
+      await expect(send(payload)).rejects.toThrow("Discord notification rejected.");
+      spy.mockResolvedValueOnce(new Response(null, { status: 204 }));
+      await expect(send(payload)).resolves.toBeUndefined();
+    } finally { spy.mockRestore(); }
   });
 });

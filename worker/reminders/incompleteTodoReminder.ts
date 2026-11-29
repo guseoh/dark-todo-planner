@@ -53,7 +53,10 @@ type ReminderDependencies = {
 
 export type ReminderRunResult =
   | { status: "missing-secret" | "disabled" | "no-todos" | "duplicate" | "failed"; count: number }
-  | { status: "sent" | "sent-unconfirmed"; count: number };
+  | { status: "sent" | "sent-unconfirmed" | "delivery-unknown"; count: number };
+
+/** A timeout or uncertain upstream response may mean Discord already accepted the request. */
+export class DiscordDeliveryUnknown extends Error {}
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const PLANNER_DAY_START_HOUR = 3;
@@ -154,7 +157,11 @@ export async function executeIncompleteTodoReminder({
   if (!claimId) return { status: "duplicate", count: targets.length };
   try {
     await send(payload);
-  } catch {
+  } catch (error) {
+    if (error instanceof DiscordDeliveryUnknown) {
+      logError("[reminder] Discord delivery is uncertain; claim retained to prevent duplicate delivery.");
+      return { status: "delivery-unknown", count: targets.length };
+    }
     try { await store.release(claimId); } catch { logError("[reminder] Discord notification failed and its delivery claim could not be released."); }
     logError("[reminder] Discord notification failed; it can be retried when the claim is released.");
     return { status: "failed", count: targets.length };
@@ -280,9 +287,15 @@ async function reportMinutes(db: D1Database, date: string, now: Date): Promise<n
   return Math.max(0, minutes) + running;
 }
 
-const createDiscordSender = (webhookUrl: string) => async (payload: DiscordReminderPayload) => {
-  const response = await fetch(webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), redirect: "error", signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error("Discord notification failed.");
+export const createDiscordSender = (webhookUrl: string) => async (payload: DiscordReminderPayload) => {
+  let response: Response;
+  try {
+    response = await fetch(webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), redirect: "error", signal: AbortSignal.timeout(10_000) });
+  } catch {
+    throw new DiscordDeliveryUnknown("Discord delivery could not be confirmed.");
+  }
+  if (response.status >= 500 || response.status === 408) throw new DiscordDeliveryUnknown("Discord delivery could not be confirmed.");
+  if (!response.ok) throw new Error("Discord notification rejected.");
 };
 
 /** Authenticated preview reads the same report as the scheduled job; never sends. */
@@ -309,7 +322,8 @@ export async function sendTestDailyReport(env: Bindings, now = new Date()): Prom
     payload.embeds[0].footer.text = "테스트 발송 · 정기 리포트와 별도";
   }
   try { await createDiscordSender(env.DISCORD_WEBHOOK_URL)(payload); }
-  catch {
+  catch (error) {
+    if (error instanceof DiscordDeliveryUnknown) return { status: "delivery-unknown", count: 0 };
     try { await store.release(claim); } catch { console.error("[reminder] Test claim release failed."); }
     return { status: "failed", count: 0 };
   }

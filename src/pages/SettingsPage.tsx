@@ -112,7 +112,7 @@ export function SettingsPage({
     setReportBusy(true); setReportMessage("");
     try {
       const result = await api<{ status: string }>("/api/discord-report/test", { method: "POST" });
-      setReportMessage(result.status === "sent-unconfirmed" ? "Discord는 발송을 수락했지만 이력 저장을 확인하지 못했습니다. 중복 방지를 위해 재발송하지 않습니다." : "테스트 발송을 완료했습니다.");
+      setReportMessage(result.status === "delivery-unknown" ? "Discord 수신 여부를 확인할 수 없습니다. 채널을 확인해 주세요. 중복 방지를 위해 오늘은 재발송하지 않습니다." : result.status === "sent-unconfirmed" ? "Discord는 발송을 수락했지만 이력 저장을 확인하지 못했습니다. 중복 방지를 위해 재발송하지 않습니다." : "테스트 발송을 완료했습니다.");
     } catch (error) { setReportMessage(error instanceof Error ? error.message : "테스트 발송에 실패했습니다."); }
     finally { setReportBusy(false); }
   };
