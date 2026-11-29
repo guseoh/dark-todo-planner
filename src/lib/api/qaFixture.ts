@@ -184,6 +184,8 @@ return async (input, init) => {
     if (method === "PATCH" && existing && action === "pin") { existing.pinned = !existing.pinned; return json({ memo: existing }); }
     if (method === "DELETE" && existing && !action) { memos.splice(memos.indexOf(existing), 1); return ok(); }
   }
+  if (path === "/api/discord-report/preview" && method === "GET") return json({ configured: false, enabled: settings.reminderTodayEnabled || settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled, wouldSend: false, payload: { content: "QA 리포트", allowed_mentions: { parse: [] }, embeds: [{ title: "QA 일일 리포트", description: "예시 데이터 · 외부 연결 없음", color: 0x67BE9B, fields: [{ name: "오늘 예정 작업", value: "1/2 완료 · 50%", inline: true }, { name: "측정 시간", value: "1시간 30분", inline: true }], footer: { text: "실제 Discord 발송 없음" } }] } });
+  if (path === "/api/discord-report/test" && method === "POST") return json({ message: "QA에서는 외부 발송을 차단합니다." }, 409);
   if (path === "/api/planner-settings" && ["PUT", "PATCH"].includes(method)) { settings = { ...settings, ...body }; return json({ plannerSettings: settings }); }
   if (collection === "reflections" && key === "daily" && action && method === "PUT" && typeof body.content === "string") {
     reflections.set(action, body.content); return json({ reflection: { date: action, content: body.content } });

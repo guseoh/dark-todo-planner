@@ -267,7 +267,7 @@ const loadReminderSettings = async (db: D1Database): Promise<ReminderSettings> =
 };
 
 async function reportMinutes(db: D1Database, date: string, now: Date): Promise<number> {
-  const [stored, active] = await db.batch([
+  const [stored, active] = await db.batch<{ minutes?: number; startedAt?: string }>([
     db.prepare("SELECT COALESCE(SUM(duration_minutes),0) AS minutes FROM focus_sessions WHERE user_id = ? AND mode = 'FOCUS' AND planner_date = ?").bind(USER_ID, date),
     db.prepare("SELECT started_at AS startedAt FROM active_timers WHERE user_id = ?").bind(USER_ID),
   ]);

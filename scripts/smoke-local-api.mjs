@@ -80,6 +80,19 @@ try {
   expectStatus(await request("/api/memos/" + entityMemo.id, "PUT", { content: "legacy update" }), 200, "Legacy memo update preserves icon");
   expectStatus(await request("/api/projects/" + entityProject.id, "PUT", { name: entityProject.name, status: "ACTIVE" }), 200, "Legacy project update preserves default and icon");
   // Destructive import must reject incomplete v13 JSON before touching any row.
+  const reportSettings = expectStatus(await request("/api/planner-settings", "PUT", { reminderTodayEnabled: true, reminderSendMinute: 1205, reminderSendEmpty: true }), 200, "Save Discord report schedule").plannerSettings;
+  assert.equal(reportSettings.reminderSendMinute, 1205);
+  assert.equal(reportSettings.reminderSendEmpty, true);
+  const legacySettings = expectStatus(await request("/api/planner-settings", "PUT", { reminderTodayEnabled: true }), 200, "Legacy settings update").plannerSettings;
+  assert.equal(legacySettings.reminderSendMinute, 1205);
+  assert.equal(legacySettings.reminderSendEmpty, true);
+  expectStatus(await request("/api/planner-settings", "PUT", { reminderSendMinute: 1201 }), 400, "Reject invalid Discord schedule");
+  const report = expectStatus(await request("/api/discord-report/preview"), 200, "Preview report without webhook");
+  assert.equal(report.configured, false);
+  assert.equal(report.wouldSend, true);
+  assert.equal(report.payload.embeds.length, 1);
+  assert.deepEqual(report.payload.allowed_mentions, { parse: [] });
+  expectStatus(await request("/api/discord-report/test", "POST"), 409, "Never send without webhook");
   const exportData = expectStatus(await request("/api/backup/export"), 200, "Export full local JSON");
   assert.equal(exportData.version, 13);
   assert.ok(Array.isArray(exportData.goals) && Array.isArray(exportData.routineRuns));
@@ -117,6 +130,8 @@ try {
   assert.equal(restoredAfterImport.title, update.title);
   assert.equal(restoredAfterImport.referenceUrl, update.referenceUrl);
   const restoredEntities = expectStatus(await request("/api/backup/export"), 200, "Verify Phase 2 backup round trip");
+  assert.equal(restoredEntities.plannerSettings[0].reminderSendMinute, 1205);
+  assert.equal(Boolean(restoredEntities.plannerSettings[0].reminderSendEmpty), true);
   assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.defaultCategoryId, defaultCategory.id);
   assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.icon, "lucide:Folder");
   assert.equal(restoredEntities.memos.find(memo => memo.id === entityMemo.id)?.icon, "lucide:BookOpen");
