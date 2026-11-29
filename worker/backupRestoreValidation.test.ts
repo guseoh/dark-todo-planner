@@ -28,6 +28,7 @@ describe("destructive JSON import preflight", () => {
     expect(() => validateFullRestoreBackup({ ...complete(), memos: [{ id: "m", content: "" }] })).toThrow(/content/);
   });
   it("rejects broken relations before any D1 write", () => {
+    expect(() => validateFullRestoreBackup({ ...complete(), projects: [{ id: "p", name: "project", defaultCategoryId: "missing" }] })).toThrow(/defaultCategoryId/);
     expect(() => validateFullRestoreBackup({ ...complete(), memoTodoLinks: [{ memoId: "orphan", todoId: "missing" }] })).toThrow(/memoId/);
     expect(() => validateFullRestoreBackup({ ...complete(), todos: [{ id: "t1", title: "Todo", date: "2026-10-08", projectId: "missing" }] })).toThrow(/projectId/);
     expect(() => validateFullRestoreBackup({ ...complete(), taskTemplates: [{ id: "template", name: "a" }] })).toThrow(/템플릿/);
@@ -42,7 +43,7 @@ describe("destructive JSON import preflight", () => {
     const payload = {
       ...complete(),
       categories: [{ id: "c", name: "work" }],
-      projects: [{ id: "p", name: "app" }],
+      projects: [{ id: "p", name: "app", defaultCategoryId: "c" }],
       todos: [{ id: "t", title: "Todo", date: "2026-10-08", categoryId: "c", projectId: "p" }],
       memos: [{ id: "m", content: "note" }],
       memoTodoLinks: [{ memoId: "m", todoId: "t" }],

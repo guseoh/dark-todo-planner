@@ -295,7 +295,7 @@ export function ProjectPage({
       />
 
       {showCreateProject && !showArchived ? (
-        <form className="grid gap-2 border-b border-ui-divider py-4 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={createProject}>
+        <form className="grid gap-2 border-b border-ui-divider py-4 sm:grid-cols-[minmax(0,1fr)_minmax(140px,0.5fr)_auto] sm:items-end" onSubmit={createProject}>
           <input className="field" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="새 프로젝트 이름" autoFocus />
           <label className="text-xs text-ui-muted">기본 카테고리<select className="field" value={newCategory} onChange={event => setNewCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
           <button className="btn-secondary" type="submit" disabled={!newName.trim()}><Plus size={16} />추가</button>

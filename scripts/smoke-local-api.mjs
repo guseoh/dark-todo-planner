@@ -62,6 +62,23 @@ try {
   const repeated = expectStatus(await request(`/api/offline/todos/${id}`, "PUT", input), 200, "Duplicate UUID create replay");
   assert.equal(repeated.todo.id, id);
 
+  const defaultCategory = expectStatus(await request("/api/categories", "POST", { name: "Phase 2 category" }), 201, "Create default category").category;
+  const explicitCategory = expectStatus(await request("/api/categories", "POST", { name: "Phase 2 override" }), 201, "Create override category").category;
+  expectStatus(await request("/api/projects", "POST", { name: "Invalid default", defaultCategoryId: randomUUID() }), 400, "Reject invalid project default");
+  const entityProject = expectStatus(await request("/api/projects", "POST", { name: "Phase 2 project", defaultCategoryId: defaultCategory.id, icon: "lucide:Folder" }), 201, "Create project with category and icon").project;
+  assert.equal(entityProject.defaultCategoryId, defaultCategory.id);
+  assert.equal(entityProject.icon, "lucide:Folder");
+  const inherited = expectStatus(await request("/api/todos", "POST", { ...input, title: "Inherited category", projectId: entityProject.id }), 201, "Inherit project default in ordinary create").todo;
+  assert.equal(inherited.categoryId, defaultCategory.id);
+  const offlineId = randomUUID();
+  const offlineInherited = expectStatus(await request("/api/offline/todos/" + offlineId, "PUT", { ...input, title: "Offline inherited", projectId: entityProject.id }), 201, "Inherit default in offline create").todo;
+  assert.equal(offlineInherited.categoryId, defaultCategory.id);
+  const overridden = expectStatus(await request("/api/todos", "POST", { ...input, title: "Explicit category", projectId: entityProject.id, categoryId: explicitCategory.id }), 201, "Explicit category wins").todo;
+  assert.equal(overridden.categoryId, explicitCategory.id);
+  const entityMemo = expectStatus(await request("/api/memos", "POST", { title: "Phase 2 memo", content: "memo icon", color: "#6366f1", icon: "lucide:BookOpen" }), 201, "Create memo icon").memo;
+  assert.equal(entityMemo.icon, "lucide:BookOpen");
+  expectStatus(await request("/api/memos/" + entityMemo.id, "PUT", { content: "legacy update" }), 200, "Legacy memo update preserves icon");
+  expectStatus(await request("/api/projects/" + entityProject.id, "PUT", { name: entityProject.name, status: "ACTIVE" }), 200, "Legacy project update preserves default and icon");
   // Destructive import must reject incomplete v13 JSON before touching any row.
   const exportData = expectStatus(await request("/api/backup/export"), 200, "Export full local JSON");
   assert.equal(exportData.version, 13);
@@ -99,6 +116,20 @@ try {
   const restoredAfterImport = expectStatus(await request(`/api/todos/${id}`), 200, "Verify real local JSON round trip").todo;
   assert.equal(restoredAfterImport.title, update.title);
   assert.equal(restoredAfterImport.referenceUrl, update.referenceUrl);
+  const restoredEntities = expectStatus(await request("/api/backup/export"), 200, "Verify Phase 2 backup round trip");
+  assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.defaultCategoryId, defaultCategory.id);
+  assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.icon, "lucide:Folder");
+  assert.equal(restoredEntities.memos.find(memo => memo.id === entityMemo.id)?.icon, "lucide:BookOpen");
+  assert.equal(restoredEntities.todos.find(todo => todo.id === inherited.id)?.categoryId, defaultCategory.id);
+  assert.equal(restoredEntities.todos.find(todo => todo.id === overridden.id)?.categoryId, explicitCategory.id);
+  expectStatus(await request("/api/projects/" + entityProject.id, "PUT", { name: entityProject.name, status: "ACTIVE", defaultCategoryId: null }), 200, "Clear project default");
+  assert.equal(expectStatus(await request("/api/todos/" + inherited.id), 200, "Existing Todo unchanged").todo.categoryId, defaultCategory.id);
+  expectStatus(await request("/api/projects/" + entityProject.id, "PUT", { name: entityProject.name, status: "ACTIVE", defaultCategoryId: defaultCategory.id }), 200, "Set project default again");
+  expectStatus(await request("/api/categories/" + defaultCategory.id, "DELETE"), 200, "Delete default category");
+  const projectsAfterDelete = expectStatus(await request("/api/projects"), 200, "Project default cleared by FK").projects;
+  assert.equal(projectsAfterDelete.find(project => project.id === entityProject.id)?.defaultCategoryId, undefined);
+  expectStatus(await request("/api/memos/" + entityMemo.id, "PUT", { content: "clear icon", icon: "" }), 200, "Clear memo icon");
+  assert.equal(expectStatus(await request("/api/memos/" + entityMemo.id), 200, "Read cleared memo icon").memo.icon, undefined);
 
   // Force a database error in the LATE routine phase of an otherwise valid
   // v13 restore. Every prior Todo/extension write must be rolled back too.

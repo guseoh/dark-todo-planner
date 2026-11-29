@@ -29,7 +29,7 @@ function InlineSelectMenu({
   onChange: (value: string) => void;
 }) {
   const currentLabel = value ? (options.find((option) => option.value === value)?.label ?? label)
-    : (label === "카테고리" ? "카테고리" : (options[0]?.label ?? label));
+    : (label === "카테고리" && options[0]?.label === "미분류" ? "카테고리" : (options[0]?.label ?? label));
 
   return (
     <details ref={menuRef} className={`todo-composer-chip-menu todo-composer-chip-menu--select ${className}`}
@@ -153,6 +153,8 @@ export function TodoForm({
 
   const inheritedCategoryId = projects.find(project => project.id === (parsed.projectId ?? projectId))?.defaultCategoryId;
   const effectiveCategoryId = (lockCategory ? categoryId : (parsed.categoryId ?? categoryId)) || (categories.some(category => category.id === inheritedCategoryId) ? inheritedCategoryId : undefined);
+  const defaultCategoryLabel = categories.find(category => category.id === inheritedCategoryId)?.name;
+  const automaticCategoryLabel = defaultCategoryLabel ? `자동 · ${defaultCategoryLabel}` : "미분류";
 
   const storeTemplates = (next: TodoTemplate[]) => {
     try { localStorage.setItem(TODO_TEMPLATE_KEY, JSON.stringify(next)); setTemplates(next); setTemplateNotice(""); return true; }
@@ -329,7 +331,7 @@ export function TodoForm({
         ) : null}
         {!lockCategory && !collapsible ? (
           <select className="todo-composer-form__category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} aria-label="카테고리 선택">
-            <option value="">미분류</option>
+            <option value="">{automaticCategoryLabel}</option>
             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         ) : null}
@@ -384,7 +386,7 @@ export function TodoForm({
             disabled={saving} onOpen={closeMenus} onChange={setProjectId} />
           <InlineSelectMenu label="카테고리" value={categoryId} menuRef={categoryMenuRef}
             icon={<Tags size={14} aria-hidden="true" />} className="todo-composer-chip-menu--category"
-            options={[{ value: "", label: "미분류" }, ...categories.map((category) => ({
+            options={[{ value: "", label: automaticCategoryLabel }, ...categories.map((category) => ({
               value: category.id, label: category.name,
             }))]}
             disabled={saving || lockCategory} onOpen={closeMenus} onChange={setCategoryId} />

@@ -163,6 +163,7 @@ return async (input, init) => {
     const existing = projects.find(item => item.id === key);
     if ((method === "POST" && !key) || (method === "PUT" && existing && !action)) {
       if (typeof body.name !== "string" || !body.name.trim()) return bad();
+      if (body.defaultCategoryId && !categories.some(category => category.id === body.defaultCategoryId)) return bad();
       const project: Project = { ...existing, id: existing?.id ?? id(), name: body.name.trim(), description: text(body.description), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), defaultCategoryId: body.defaultCategoryId === undefined ? existing?.defaultCategoryId : text(body.defaultCategoryId), startDate: text(body.startDate), resources: Array.isArray(body.resources) ? body.resources as Project["resources"] : existing?.resources ?? [], status: ["PLANNING", "ACTIVE", "ON_HOLD", "DONE"].includes(String(body.status)) ? body.status as Project["status"] : existing?.status ?? "ACTIVE", archived: existing?.archived ?? false, order: existing?.order ?? projects.length, createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
       upsert(projects, project); return json({ project }, existing ? 200 : 201);
     }
