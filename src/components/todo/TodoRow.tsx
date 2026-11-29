@@ -70,7 +70,10 @@ export function TodoRow({
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
     const dismissEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
+        setMenuOpen(false);
+        if (menuRef.current?.contains(document.activeElement)) menuRef.current.querySelector<HTMLElement>("summary")?.focus();
+      }
     };
     document.addEventListener("pointerdown", dismissOutside);
     document.addEventListener("keydown", dismissEscape);

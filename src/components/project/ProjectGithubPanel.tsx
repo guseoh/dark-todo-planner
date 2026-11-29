@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, GitPullRequest, CircleDot, RefreshCw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal } from "../common/Modal";
-import { api } from "../../lib/api/client";
+import { api, ApiError } from "../../lib/api/client";
 import type { Project } from "../../types/project";
 import type { Todo, TodoInput } from "../../types/todo";
 
@@ -38,25 +38,43 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [detailItem, setDetailItem] = useState<Item | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
+  const [snapshot, setSnapshot] = useState<{ key: string; result: Result } | null>(null);
+  const [loading, setLoading] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | undefined>();
+  const [retryAfter, setRetryAfter] = useState<number | undefined>();
   const [busy, setBusy] = useState(false);
   const applyingRef = useRef(false);
   const [actionError, setActionError] = useState("");
   const [linkNumber, setLinkNumber] = useState<number | null>(null);
   const [todoId, setTodoId] = useState("");
   const key = `${repo ?? ""}:${kind}:${state}:${page}`;
+  const result = snapshot?.key === key ? snapshot.result : null;
   useEffect(() => {
-    setResult(null); setLoadedKey(""); setError("");
+    setSnapshot(previous => previous?.key === key ? previous : null); setLoadedKey(""); setError(""); setErrorCode(undefined); setRetryAfter(undefined);
+    setLoading(Boolean(repo));
     setLinkNumber(null); setTodoId(""); setActionError(""); setDetailItem(null);
     if (!repo) return;
     const controller = new AbortController();
     const [owner, name] = repo.split("/");
     void api<Result>(`/api/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${kind}?state=${state}&page=${page}`, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) { setResult(data); setLoadedKey(key); } })
-      .catch(cause => { if (!controller.signal.aborted) { setError(cause instanceof Error ? cause.message : "조회 실패"); setLoadedKey(key); } });
+      .then(data => { if (!controller.signal.aborted) { setSnapshot({ key, result: data }); setLoadedKey(key); } })
+      .catch(cause => {
+        if (controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : "조회 실패");
+        if (cause instanceof ApiError) {
+          setErrorCode(cause.code);
+          setRetryAfter(cause.retryAfter);
+          // Do not keep authenticated data if access may have been revoked.
+          if (cause.status === 401 || ["AUTHENTICATION_FAILED", "ACCESS_DENIED", "REPOSITORY_NOT_FOUND"].includes(cause.code ?? "")) {
+            setSnapshot(previous => previous?.result.authenticated ? null : previous);
+          }
+        }
+        setLoadedKey(key);
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [repo, kind, state, page, refresh, key]);
   const linked = (item: Item) => todos.find(todo => todo.referenceUrl?.toLowerCase() === item.url.toLowerCase());
@@ -75,17 +93,18 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
     finally { applyingRef.current = false; setBusy(false); }
   };
   if (!repo) return <section className="space-y-3 py-4"><p className="text-sm text-ui-muted">자료 링크에 GitHub 저장소 주소(https://github.com/owner/repo)를 추가하세요.</p><button type="button" className="btn-secondary" onClick={onConnect}>저장소 연결</button></section>;
-  const visible = loadedKey === key ? result?.items.filter(item => `${item.title} #${item.number} ${item.author}`.toLowerCase().includes(query.trim().toLowerCase())) ?? [] : [];
+  const visible = result ? result.items.filter(item => `${item.title} #${item.number} ${item.author}`.toLowerCase().includes(query.trim().toLowerCase())) : [];
   return <section className="space-y-2 py-3" aria-label={kind === "issues" ? "GitHub Issues" : "GitHub Pull Requests"}>
     <div className="flex flex-wrap items-center gap-2">
       <select className="field w-auto min-h-8 text-xs" aria-label="저장소" value={repo} onChange={event => { setChosen(event.target.value); setPage(1); }}>{repos.map(name => <option key={name}>{name}</option>)}</select>
       <input className="field min-w-32 flex-1 min-h-8 text-xs" aria-label="GitHub 작업 검색" placeholder="제목, 번호, 작성자 검색" value={query} onChange={event => setQuery(event.target.value)} />
       <select className="field min-h-8 w-auto text-xs" aria-label="GitHub 상태" value={state} onChange={event => { setState(event.target.value); setPage(1); }}><option value="open">열림</option><option value="closed">종료</option><option value="all">전체</option></select>
-      <button type="button" className="btn-secondary text-xs" onClick={() => setRefresh(value => value + 1)}><RefreshCw size={14} />새로고침</button>
+      <button type="button" className="btn-secondary text-xs" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={14} />새로고침</button>
     </div>
     <p className="text-xs text-ui-muted">{result?.authenticated ? "인증된 읽기 전용 조회" : "공개 읽기 전용 조회"} · 페이지당 최대 100개 · 현재 페이지 검색{result?.limited ? " · 더 많은 항목이 있습니다" : ""}{result ? ` · 조회 ${new Date(result.fetchedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}${result.authenticated ? "" : " (최대 90초 캐시)"}` : ""}</p>
-    {error && loadedKey === key ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
-    {loadedKey !== key ? <p role="status" className="text-xs text-ui-muted">GitHub 조회 중…</p> : null}
+    {error && loadedKey === key ? <p role="alert" className="text-xs text-danger">{error}{errorCode ? ` (${errorCode})` : ""}{retryAfter !== undefined ? ` · 다시 시도 가능까지 약 ${retryAfter}초` : ""}</p> : null}
+    {loading || loadedKey !== key ? <p role="status" className="text-xs text-ui-muted">{result ? "GitHub 새로고침 중…" : "GitHub 조회 중…"}</p> : null}
+    {error && loadedKey === key && result ? <p className="text-xs text-ui-muted">이전 조회 결과입니다. 최신 상태는 확인되지 않았습니다.</p> : null}
     {actionError ? <p role="alert" className="text-xs text-danger">{actionError}</p> : null}
     {visible.map(item => { const todo = linked(item); return <div key={item.number} className="border-t border-ui-divider py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +124,7 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
       </div> : null}
     </div>; })}
     <div className="flex items-center justify-end gap-2"><button type="button" className="btn-secondary text-xs" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>이전</button><span className="text-xs text-ui-muted">{page} 페이지</span><button type="button" className="btn-secondary text-xs" disabled={loadedKey !== key || !result?.limited || page >= 20} onClick={() => setPage(value => value + 1)}>다음</button></div>
-    {detailItem && kind === "pulls" ? <PullRequestDetails repo={repo} item={detailItem} onClose={() => setDetailItem(null)} /> : null}
+    {detailItem && loadedKey === key && kind === "pulls" ? <PullRequestDetails repo={repo} item={detailItem} onClose={() => setDetailItem(null)} /> : null}
     {loadedKey === key && result && !visible.length ? <p className="py-4 text-xs text-ui-muted">조회된 항목이 없습니다.</p> : null}
   </section>;
 }

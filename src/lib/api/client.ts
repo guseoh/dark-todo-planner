@@ -3,7 +3,9 @@ import { noteMutation, takePrimed } from "./bootstrap";
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  readonly code?: string;
+  readonly retryAfter?: number;
+  constructor(message: string, status: number, code?: string, retryAfter?: number) { super(message); this.status = status; this.code = code; this.retryAfter = retryAfter; }
 }
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
@@ -21,7 +23,9 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const text = await response.text(); const data = text ? JSON.parse(text) : {};
   if (!response.ok) {
     if (response.status === 401 && path !== "/api/auth/session" && path !== "/api/auth/login") window.dispatchEvent(new Event("auth:unauthorized"));
-    throw new ApiError(data.message || "API 요청에 실패했습니다.", response.status);
+    throw new ApiError(data.message || "API 요청에 실패했습니다.", response.status,
+      typeof data.code === "string" ? data.code : undefined,
+      Number.isSafeInteger(data.retryAfter) && data.retryAfter >= 0 ? data.retryAfter : undefined);
   }
   return data as T;
 }

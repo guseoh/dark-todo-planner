@@ -1,12 +1,13 @@
 import { Modal } from "../components/common/Modal";
 import { entityColors, getEntityColor } from "../lib/entityColor";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, CheckCircle2, CircleDot, ExternalLink, MoreHorizontal, PauseCircle, Pencil, Plus, Save, Target, Trash2, X } from "lucide-react";
 import { ProjectDecisionLog } from "../components/project/ProjectDecisionLog";
 import { PageHeader } from "../components/common/PageHeader";
 import { ProjectKanban, type ProjectWipLimits } from "../components/project/ProjectKanban";
 import { ProjectGithubPanel } from "../components/project/ProjectGithubPanel";
 import { WorkspaceTabs } from "../components/layout/WorkspaceTabs";
+import { useDismissibleDetails } from "../hooks/useDismissibleDetails";
 import { useWorkspaceTabs } from "../hooks/useWorkspaceTabs";
 import { TargetTimerButton } from "../components/timer/TargetTimerButton";
 import { ProjectOverviewTools } from "../components/project/ProjectOverviewTools";
@@ -105,6 +106,8 @@ export function ProjectPage({
   const visibleProjects = showArchived ? archivedProjects : activeProjects;
   const { opened, activeId, closed, open: setSelectedId, close: closeTab, showList, reopen } = useWorkspaceTabs("project");
   const selectedId = activeId ?? "";
+  const projectMenuRef = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(projectMenuRef, selectedId);
   const availableIds = projects.map((project) => project.id);
   const openedProjects = opened.flatMap((id) => {
     const project = projects.find((item) => item.id === id);
@@ -314,7 +317,7 @@ export function ProjectPage({
                   <option value="ON_HOLD">일시 중지</option>
                   <option value="DONE">완료</option>
                 </select>
-                <details className="project-actions-menu">
+                <details ref={projectMenuRef} className="project-actions-menu">
                   <summary className="btn-secondary" aria-label="프로젝트 관리 메뉴" title="프로젝트 관리 메뉴">
                     <MoreHorizontal size={17} aria-hidden="true" />
                   </summary>

@@ -498,17 +498,17 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo }: { onCreateMemo?: (i
       </div>
 
       {!sourcePreview ? <div className="scratchpad-toolbar flex shrink-0 items-center gap-1 overflow-x-auto border-b border-ui-divider bg-transparent px-2 py-1.5">
-        <button type="button" className={toolButtonClass} title="제목 H1" aria-label="제목 H1" onClick={() => prefixSelectedLines("# ")}>H1</button>
-        <button type="button" className={toolButtonClass} title="제목 H2" aria-label="제목 H2" onClick={() => prefixSelectedLines("## ")}>H2</button>
-        <button type="button" className={toolButtonClass} title="글머리 목록" onClick={() => prefixSelectedLines("- ")}>• 목록</button>
-        <button type="button" className={toolButtonClass} title="번호 목록" onClick={() => prefixSelectedLines("1. ")}>1. 목록</button>
-        <button type="button" className={toolButtonClass} title="체크리스트" onClick={() => prefixSelectedLines("- [ ] ")}>☑ 체크</button>
-        <button type="button" className={toolButtonClass} title="인용" onClick={() => prefixSelectedLines("> ")}>인용</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="제목 H1" aria-label="제목 H1" onClick={() => prefixSelectedLines("# ")}>H1</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="제목 H2" aria-label="제목 H2" onClick={() => prefixSelectedLines("## ")}>H2</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="글머리 목록" onClick={() => prefixSelectedLines("- ")}>• 목록</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="번호 목록" onClick={() => prefixSelectedLines("1. ")}>1. 목록</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="체크리스트" onClick={() => prefixSelectedLines("- [ ] ")}>☑ 체크</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="인용" onClick={() => prefixSelectedLines("> ")}>인용</button>
         <span className="mx-1 h-5 w-px bg-ink-700" />
-        <button type="button" className={`${toolButtonClass} text-sm font-black`} title="굵게" onClick={() => replaceSelection("**", "**")}>B</button>
-        <button type="button" className={`${toolButtonClass} text-sm italic`} title="기울임" onClick={() => replaceSelection("_", "_")}>I</button>
-        <button type="button" className={`${toolButtonClass} text-sm line-through`} title="취소선" onClick={() => replaceSelection("~~", "~~")}>S</button>
-        <button type="button" className={toolButtonClass} title="링크" onClick={() => replaceSelection("[", "](https://)", "링크")}>링크</button>
+        <button type="button" className={`${toolButtonClass} text-sm font-black`} onMouseDown={(event) => event.preventDefault()} title="굵게" onClick={() => replaceSelection("**", "**")}>B</button>
+        <button type="button" className={`${toolButtonClass} text-sm italic`} onMouseDown={(event) => event.preventDefault()} title="기울임" onClick={() => replaceSelection("_", "_")}>I</button>
+        <button type="button" className={`${toolButtonClass} text-sm line-through`} onMouseDown={(event) => event.preventDefault()} title="취소선" onClick={() => replaceSelection("~~", "~~")}>S</button>
+        <button type="button" className={toolButtonClass} onMouseDown={(event) => event.preventDefault()} title="링크" onClick={() => replaceSelection("[", "](https://)", "링크")}>링크</button>
         {sourceMode ? <span className="ml-auto hidden text-[10px] text-ink-600 sm:block">원본 편집 · 미리보기</span> : null}
       </div> : null}
       </div>

@@ -1,6 +1,7 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { ChevronDown, ChevronRight, GripVertical, MoreHorizontal, Plus, Search } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { TodoForm } from "../todo/TodoForm";
 import { exceedsWipLimit, toggleDoneColumnCollapsed } from "../../lib/projectWorkflow";
 import { formatKoreanDate, todayKey } from "../../lib/date";
@@ -109,6 +110,8 @@ function KanbanColumn({ status, label, count, visibleCount, wipLimit, onWipLimit
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `column:${status}` });
   const overLimit = exceedsWipLimit(count, wipLimit);
+  const limitMenuRef = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(limitMenuRef, collapsed);
   return (
     <section ref={setNodeRef} data-status={status} data-collapsed={collapsed} data-over-limit={overLimit} data-drag-over={isOver ? "true" : "false"}
       className="project-kanban-column px-3 py-3 transition">
@@ -120,7 +123,7 @@ function KanbanColumn({ status, label, count, visibleCount, wipLimit, onWipLimit
           </button> : <h4 className="px-1 text-sm font-semibold text-ink-100">{label}</h4>}
           <span className="project-kanban-column__count tabular-nums" aria-label={`${label} 작업 ${count}개`}>{count}</span>
         </div>
-        <details className="project-kanban-column__limit">
+        <details ref={limitMenuRef} className="project-kanban-column__limit">
           <summary title="WIP(Work In Progress) 한도: 현재 작업 수가 아닌 이 열의 최대 작업 수입니다. 초과 시 경고만 표시합니다."
             aria-label={`${label} WIP 한도 설정`}>
             <span>한도</span><span className="tabular-nums">{wipLimit ?? "—"}</span>
@@ -172,6 +175,8 @@ const ProjectKanbanCard = memo(function ProjectKanbanCard({ project, todo, paren
   const overdue = isOverdueByDeadline(todo, today);
   const dueSoon = isDueSoon(todo, today);
   const status = statusOf(todo);
+  const cardMenuRef = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(cardMenuRef, status);
   return (
     <article ref={setNodeRef} data-v4-card="true"
       data-dragging={isDragging ? "true" : "false"} data-drop-target={isOver && !isDragging ? "true" : "false"} className="project-kanban-card">
@@ -190,11 +195,7 @@ const ProjectKanbanCard = memo(function ProjectKanbanCard({ project, todo, paren
         <button type="button" className="project-v4-card__drag"
           title="잡고 다른 열로 드래그해 상태 변경" aria-label={`${todo.title} 상태 이동`}
           {...listeners} {...attributes}><GripVertical size={15} /></button>
-        <details className="project-actions-menu" onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }}>
+        <details ref={cardMenuRef} className="project-actions-menu">
           <summary className="icon-btn" aria-label={todo.title + " 작업 메뉴"}><MoreHorizontal size={16} /></summary>
           <div className="project-actions-menu__panel" onClick={(event) => {
             const menu = event.currentTarget.closest("details");
@@ -230,6 +231,8 @@ const ProjectKanbanCard = memo(function ProjectKanbanCard({ project, todo, paren
 
 export function ProjectKanban({ project, todos, milestones, categories = [], projects = [], onAddTodo, onUpdateTodo, onToggleTodo, onDeleteTodo, onDetachTodo, onReorderTodos, wipLimits, onChangeWipLimits }: ProjectKanbanProps) {
   const today = todayKey();
+  const boardMenuRef = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(boardMenuRef, project.id);
   const [addingTo, setAddingTo] = useState<TodoWorkflowStatus | null>(null);
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [sortPriority, setSortPriority] = useState(false);
@@ -387,7 +390,7 @@ export function ProjectKanban({ project, todos, milestones, categories = [], pro
             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-500" />
             <input className="field h-9 min-h-9 pl-8 py-1 text-xs" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="프로젝트 작업 검색" aria-label="프로젝트 작업 검색" />
           </label>
-          <details className="workspace-board-options">
+          <details ref={boardMenuRef} className="workspace-board-options">
             <summary className="btn-secondary text-xs">보기 옵션</summary>
             <div className="workspace-board-options__panel">
           <select className="field h-9 min-h-9 w-auto text-xs" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} aria-label="우선순위 필터">

@@ -1,3 +1,4 @@
+import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { CalendarDays, Check, ChevronDown, Flag, FolderKanban, Plus, SlidersHorizontal, Tags } from "lucide-react";
@@ -139,19 +140,10 @@ export function TodoForm({
   useEffect(() => { setCategoryId(defaultCategoryId); }, [defaultCategoryId]);
   useEffect(() => { setProjectId(defaultProjectId); }, [defaultProjectId]);
   useEffect(() => { setPlanningState(defaultPlanningState); }, [defaultPlanningState]);
-  useEffect(() => {
-    if (!collapsible || !expanded) return;
-    const handleOutsidePointer = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      const menus = [dateMenuRef, priorityMenuRef, projectMenuRef, categoryMenuRef];
-      if (menus.some((menu) => menu.current?.open) && !menus.some((menu) => menu.current?.contains(target))) {
-        menus.forEach((menu) => { if (menu.current) menu.current.open = false; });
-      }
-    };
-    document.addEventListener("pointerdown", handleOutsidePointer);
-    return () => document.removeEventListener("pointerdown", handleOutsidePointer);
-  }, [collapsible, expanded]);
+  useDismissibleDetails(dateMenuRef, expanded);
+  useDismissibleDetails(priorityMenuRef, expanded);
+  useDismissibleDetails(projectMenuRef, expanded);
+  useDismissibleDetails(categoryMenuRef, expanded);
 
   const today = todayKey();
   const { todo: parsed, chips } = parseQuickTodoDraft(title, today, {
@@ -289,6 +281,16 @@ export function TodoForm({
           event.preventDefault();
           return;
         }
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && !composing) {
+          const openMenu = [dateMenuRef, priorityMenuRef, projectMenuRef, categoryMenuRef].find((menu) => menu.current?.open);
+          if (openMenu?.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeMenus();
+            openMenu.current.querySelector("summary")?.focus();
+            return;
+          }
+        }
         if (event.key === "Escape" && onCancel && !saving && !event.nativeEvent.isComposing && !composing) {
           event.preventDefault();
           onCancel();
@@ -296,8 +298,7 @@ export function TodoForm({
         }
         if (event.key === "Escape" && collapsible && !alwaysOpen && !saving && !event.nativeEvent.isComposing && !composing) {
           event.preventDefault();
-          if ([dateMenuRef, priorityMenuRef, projectMenuRef, categoryMenuRef].some((menu) => menu.current?.open)) closeMenus();
-          else closeComposer();
+          closeComposer();
         }
       }}>
       <div className="todo-composer-form__main">

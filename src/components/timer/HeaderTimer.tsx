@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { Play, Square } from "lucide-react";
 import { getEntityColor } from "../../lib/entityColor";
 import { formatClock } from "../../lib/timeTracking";
@@ -10,10 +11,11 @@ import { useTimeTracking } from "./TimeTrackingContext";
 const BASE_TITLE = "Tern";
 
 /** Idle state: pick a category or project to measure without opening a Todo. */
-function QuickStart() {
+function QuickStart({ activeView }: { activeView?: string }) {
   const timer = useTimeTracking();
   const quick = useTodoQuickActions();
   const menuRef = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(menuRef, activeView);
   if (!timer || !quick) return null;
   const categories = quick.categories;
   const projects = quick.projects.filter((project) => !project.archived);
@@ -42,7 +44,7 @@ function QuickStart() {
 }
 
 /** Always-visible running timer: category, task, elapsed time and a stop button. */
-export function HeaderTimer() {
+export function HeaderTimer({ activeView }: { activeView?: string } = {}) {
   const timer = useTimeTracking();
   const categories = useTodoQuickActions()?.categories ?? [];
   const active = timer?.active ?? null;
@@ -56,7 +58,7 @@ export function HeaderTimer() {
   }, [active, elapsed]);
 
   if (!timer) return null;
-  if (!active) return <QuickStart />;
+  if (!active) return <QuickStart activeView={activeView} />;
   const category = categories.find(({ id }) => id === active.categoryId);
   const color = category ? getEntityColor(category, categories) : "var(--text-muted)";
   return (
