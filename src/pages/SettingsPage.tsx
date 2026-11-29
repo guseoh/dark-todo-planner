@@ -1,3 +1,4 @@
+import { api } from "../lib/api/client";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { BellRing, Check, Moon, Monitor, RefreshCw, Save, Sun } from "lucide-react";
@@ -29,6 +30,9 @@ type SettingsPageProps = {
   apiStatus?: "online" | "offline";
 };
 
+type ReportPreview = { configured: boolean; enabled: boolean; wouldSend: boolean; payload: { embeds: Array<{ title: string; description: string; color: number; fields: Array<{ name: string; value: string; inline?: boolean }>; footer: { text: string } }> } };
+const formatReportTime = (minute: number) => String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
+
 const optionCardClass = (_enabled: boolean) => "settings-option-row";
 
 export function SettingsPage({
@@ -56,10 +60,15 @@ export function SettingsPage({
     reminderOverdueEnabled: false,
     reminderDueSoonEnabled: false,
     reminderDueSoonDays: 3,
+    reminderSendMinute: 1260,
+    reminderSendEmpty: false,
   });
   const [section, setSection] = useState<"overview" | "automation" | "data">("overview");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [reportPreview, setReportPreview] = useState<ReportPreview | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMessage, setReportMessage] = useState("");
   const tabs = ["overview", "automation", "data"] as const;
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -79,13 +88,34 @@ export function SettingsPage({
       reminderOverdueEnabled: plannerSettings.reminderOverdueEnabled,
       reminderDueSoonEnabled: plannerSettings.reminderDueSoonEnabled,
       reminderDueSoonDays: plannerSettings.reminderDueSoonDays,
+      reminderSendMinute: plannerSettings.reminderSendMinute ?? 1260,
+      reminderSendEmpty: plannerSettings.reminderSendEmpty ?? false,
     });
   }, [plannerSettings]);
 
   const hasUnsavedChanges = ([
     "carryOverEnabled", "autoArchiveCompleted", "reminderTodayEnabled",
-    "reminderOverdueEnabled", "reminderDueSoonEnabled", "reminderDueSoonDays",
+    "reminderOverdueEnabled", "reminderDueSoonEnabled", "reminderDueSoonDays", "reminderSendMinute", "reminderSendEmpty",
   ] as const).some((key) => draft[key] !== plannerSettings[key]);
+
+  useEffect(() => { setReportPreview(null); setReportMessage(""); }, [plannerSettings]);
+  const previewReport = async () => {
+    if (reportBusy || hasUnsavedChanges) return;
+    setReportBusy(true); setReportMessage(""); setReportPreview(null);
+    try { setReportPreview(await api<ReportPreview>("/api/discord-report/preview")); }
+    catch (error) { setReportMessage(error instanceof Error ? error.message : "미리보기를 불러오지 못했습니다."); }
+    finally { setReportBusy(false); }
+  };
+  const testReport = async () => {
+    if (reportBusy || hasUnsavedChanges || !reportPreview?.configured) return;
+    if (!window.confirm("현재 리포트의 작업 제목과 시간 기록을 등록된 Discord 채널에 테스트로 발송할까요? 하루 한 번만 발송됩니다.")) return;
+    setReportBusy(true); setReportMessage("");
+    try {
+      const result = await api<{ status: string }>("/api/discord-report/test", { method: "POST" });
+      setReportMessage(result.status === "sent-unconfirmed" ? "Discord는 발송을 수락했지만 이력 저장을 확인하지 못했습니다. 중복 방지를 위해 재발송하지 않습니다." : "테스트 발송을 완료했습니다.");
+    } catch (error) { setReportMessage(error instanceof Error ? error.message : "테스트 발송에 실패했습니다."); }
+    finally { setReportBusy(false); }
+  };
 
   const save = async () => {
     if (saving) return;
@@ -151,7 +181,7 @@ export function SettingsPage({
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">사용 모드</dt><dd className="mt-1 text-sm font-bold text-ink-100">단일 사용자</dd></div>
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">저장소</dt><dd className="mt-1 text-sm font-bold text-ink-100">{import.meta.env.VITE_TERN_QA === "1" ? "QA 메모리 데이터" : "Cloudflare D1"}</dd></div>
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">하루 시작 시각</dt><dd className="mt-1 text-sm font-bold text-ink-100">오전 3시</dd></div>
-          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">Discord Todo 알림</dt><dd className="mt-1 text-sm font-bold text-ink-100">매일 오후 9시 일괄 알림</dd><p className="mt-1 text-xs text-ink-400">현재 개별 시각 예약 알림은 지원하지 않습니다.</p></div>
+          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">Discord Todo 알림</dt><dd className="mt-1 text-sm font-bold text-ink-100">매일 {formatReportTime(plannerSettings.reminderSendMinute ?? 1260)} 일일 리포트</dd><p className="mt-1 text-xs text-ink-400">개별 Todo 예약 알림은 별도로 동작합니다.</p></div>
         </dl>
       </section>
 
@@ -177,19 +207,48 @@ export function SettingsPage({
       </section>
 
       <section className="app-card py-4" aria-labelledby="reminder-settings-title">
-        <div className="flex items-center gap-2"><BellRing size={18} className="text-accent-300" /><h3 id="reminder-settings-title" className="text-base font-bold text-ink-100">Discord 리마인더</h3></div>
-        <p className="mt-1 text-xs text-ink-400">아래 조건은 매일 오후 9시(한국 시간) 일괄 알림에 사용됩니다.</p>
+        <div className="flex items-center gap-2"><BellRing size={18} className="text-accent-300" /><h3 id="reminder-settings-title" className="text-base font-bold text-ink-100">Discord 일일 리포트</h3></div>
+        <p className="mt-1 text-xs text-ink-400">한국 시간 기준 발송 시각과 알림 대상을 설정합니다. 하루 한 번 발송하며 개별 Todo 예약 알림에는 영향을 주지 않습니다.</p>
         <div className="mt-3 settings-option-list">
-          <label className={optionCardClass(draft.reminderTodayEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderTodayEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderTodayEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">오늘 미완료 Todo</span><span className="mt-1 block text-xs text-ink-400">기존 오후 9시 알림 기준입니다.</span></span></label>
+          <label className={optionCardClass(draft.reminderTodayEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderTodayEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderTodayEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">오늘 미완료 Todo</span><span className="mt-1 block text-xs text-ink-400">오늘 예정된 미완료 작업을 알림에 포함합니다.</span></span></label>
           <label className={optionCardClass(draft.reminderOverdueEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderOverdueEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderOverdueEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">마감 초과 Todo</span><span className="mt-1 block text-xs text-ink-400">마감일이 지난 미완료 작업도 함께 알립니다.</span></span></label>
           <label className={optionCardClass(draft.reminderDueSoonEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderDueSoonEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderDueSoonEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">곧 마감되는 Todo</span><span className="mt-1 block text-xs text-ink-400">오늘부터 지정한 기간 안에 마감되는 Todo를 포함합니다.</span></span></label>
           <label className={`settings-option-range ${draft.reminderDueSoonEnabled ? "" : "opacity-65"}`}>마감 임박 기간<input className="field mt-2" type="number" min="1" max="14" value={draft.reminderDueSoonDays} onChange={(event) => setDraft((current) => ({ ...current, reminderDueSoonDays: Math.min(14, Math.max(1, Number(event.target.value) || 1)) }))} disabled={!draft.reminderDueSoonEnabled} /><span className="mt-1 block text-xs font-normal text-ink-400">1~14일 사이에서 설정합니다.</span></label>
         </div>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="text-sm text-ui-secondary">발송 시 (KST)
+            <select className="field mt-1" value={Math.floor(draft.reminderSendMinute / 60)} onChange={event => setDraft(current => ({ ...current, reminderSendMinute: Number(event.target.value) * 60 + current.reminderSendMinute % 60 }))}>
+              {Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, "0")}시</option>)}
+            </select>
+          </label>
+          <label className="text-sm text-ui-secondary">발송 분
+            <select className="field mt-1" value={draft.reminderSendMinute % 60} onChange={event => setDraft(current => ({ ...current, reminderSendMinute: Math.floor(current.reminderSendMinute / 60) * 60 + Number(event.target.value) }))}>
+              {Array.from({ length: 12 }, (_, index) => index * 5).map(minute => <option key={minute} value={minute}>{String(minute).padStart(2, "0")}분</option>)}
+            </select>
+          </label>
+        </div>
+        <label className={optionCardClass(draft.reminderSendEmpty)}><input type="checkbox" className="settings-toggle" checked={draft.reminderSendEmpty} onChange={event => setDraft(current => ({ ...current, reminderSendEmpty: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">미완료 알림 대상이 없어도 발송</span><span className="mt-1 block text-xs text-ink-400">모든 알림 대상 조건이 꺼져 있으면 발송하지 않습니다.</span></span></label>
         <div className="settings-save-row">
           <span className="text-xs text-ui-secondary" role="status">{hasUnsavedChanges ? "변경 사항이 아직 저장되지 않았습니다." : "설정이 저장되어 있습니다."}</span>
           <button type="button" className="btn-primary" onClick={() => void save()} disabled={saving || !hasUnsavedChanges}>
             <Save size={16} />{saving ? "저장 중..." : "운영 설정 저장"}
           </button>
+        </div>
+        <div className="mt-4 border-t border-ui-divider pt-3 space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" disabled={reportBusy || saving || hasUnsavedChanges || !connected} onClick={() => void previewReport()}>리포트 미리보기</button>
+            <button type="button" className="btn-secondary" disabled={reportBusy || saving || hasUnsavedChanges || !connected || !reportPreview?.configured} onClick={() => void testReport()}>테스트 발송</button>
+          </div>
+          <p className="text-xs text-ui-muted">저장된 설정과 현재 데이터를 사용합니다. 테스트는 하루 한 번이며 정기 발송 기록과 분리됩니다.</p>
+          {reportMessage ? <p role="status" className="text-sm text-ui-secondary">{reportMessage}</p> : null}
+          {reportPreview && !hasUnsavedChanges ? <div className="space-y-2">
+            <p className="text-xs text-ui-secondary">{reportPreview.configured ? "Webhook 등록됨" : "Webhook 미등록"} · {!reportPreview.enabled ? "정기 알림 꺼짐" : reportPreview.wouldSend ? "현재 발송 조건 충족" : "현재 발송 조건 미충족"}</p>
+            {reportPreview.payload.embeds.map((embed, index) => <article key={index} aria-label="Discord 리포트 미리보기" className="border-l-4 border-ui-divider bg-ui-surface p-3" style={{ borderLeftColor: "#" + embed.color.toString(16).padStart(6, "0") }}>
+              <h4 className="font-semibold text-ui-text">{embed.title}</h4><p className="mt-1 text-xs text-ui-muted">{embed.description}</p>
+              <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{embed.fields.map(field => <div key={field.name} className={field.inline ? "min-w-0" : "sm:col-span-2 min-w-0"}><dt className="text-xs font-semibold text-ui-secondary">{field.name}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-ui-text">{field.value}</dd></div>)}</dl>
+              <p className="mt-3 text-xs text-ui-muted">{embed.footer.text}</p>
+            </article>)}
+          </div> : null}
         </div>
       </section>
 

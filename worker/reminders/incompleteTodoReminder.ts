@@ -1,5 +1,6 @@
 import { USER_ID } from "../auth";
 import type { Bindings } from "../types";
+import { finalizeRange } from "../timeSplit";
 
 export type ReminderTodo = {
   id: string;
@@ -8,6 +9,9 @@ export type ReminderTodo = {
   dueDate?: string | null;
   completed: boolean;
   archived: boolean;
+  projectName?: string | null;
+  categoryName?: string | null;
+  planningState?: string;
   repeat: "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "WEEKDAY" | "WEEKEND";
 };
 
@@ -16,15 +20,20 @@ export type ReminderSettings = {
   reminderOverdueEnabled: boolean;
   reminderDueSoonEnabled: boolean;
   reminderDueSoonDays: number;
+  reminderSendMinute?: number;
+  reminderSendEmpty?: boolean;
+  dailyGoalMinutes?: number;
 };
 
 export type DiscordReminderPayload = {
   content: string;
   allowed_mentions: { parse: [] };
+  embeds?: Array<{ title: string; description: string; color: number; fields: Array<{ name: string; value: string; inline?: boolean }>; footer: { text: string } }>;
 };
 
+type NotificationProvider = "discord" | "discord-test";
 type NotificationStore = {
-  claim: (plannerDate: string, provider: "discord", now: Date) => Promise<string | null>;
+  claim: (plannerDate: string, provider: NotificationProvider, now: Date) => Promise<string | null>;
   markSent: (claimId: string, now: Date) => Promise<boolean>;
   release: (claimId: string) => Promise<void>;
 };
@@ -37,6 +46,7 @@ type ReminderDependencies = {
   store: NotificationStore;
   send: (payload: DiscordReminderPayload) => Promise<void>;
   settings?: ReminderSettings;
+  buildReport?: (targets: ReminderTodo[], todos: ReminderTodo[]) => Promise<DiscordReminderPayload>;
   logInfo?: (message: string) => void;
   logError?: (message: string) => void;
 };
@@ -55,6 +65,9 @@ export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   reminderOverdueEnabled: false,
   reminderDueSoonEnabled: false,
   reminderDueSoonDays: 3,
+  reminderSendMinute: 21 * 60,
+  reminderSendEmpty: false,
+  dailyGoalMinutes: 0,
 };
 
 const parseDateKey = (dateKey: string) => new Date(`${dateKey}T00:00:00Z`);
@@ -91,7 +104,7 @@ export function selectIncompleteTodoReminderTargets(
   const dueSoonEnd = addDateDays(plannerDate, Math.max(1, settings.reminderDueSoonDays));
   return todos.filter((todo) => {
     if (todo.archived || todo.completed) return false;
-    const todayTarget = settings.reminderTodayEnabled && reminderTodoOccursOnDate(todo, plannerDate);
+    const todayTarget = settings.reminderTodayEnabled && (!todo.planningState || todo.planningState === "SCHEDULED") && reminderTodoOccursOnDate(todo, plannerDate);
     const overdueTarget = settings.reminderOverdueEnabled && Boolean(todo.dueDate) && todo.dueDate! < plannerDate;
     const dueSoonTarget = settings.reminderDueSoonEnabled && Boolean(todo.dueDate) && todo.dueDate! >= plannerDate && todo.dueDate! <= dueSoonEnd;
     return todayTarget || overdueTarget || dueSoonTarget;
@@ -124,6 +137,7 @@ export async function executeIncompleteTodoReminder({
   store,
   send,
   settings = DEFAULT_REMINDER_SETTINGS,
+  buildReport,
   logInfo = console.info,
   logError = console.error,
 }: ReminderDependencies): Promise<ReminderRunResult> {
@@ -132,13 +146,14 @@ export async function executeIncompleteTodoReminder({
     return { status: "missing-secret", count: 0 };
   }
   if (!settings.reminderTodayEnabled && !settings.reminderOverdueEnabled && !settings.reminderDueSoonEnabled) return { status: "disabled", count: 0 };
-  const targets = selectIncompleteTodoReminderTargets(await loadTodos(plannerDate), plannerDate, settings);
-  if (!targets.length) return { status: "no-todos", count: 0 };
+  const todos = await loadTodos(plannerDate);
+  const targets = selectIncompleteTodoReminderTargets(todos, plannerDate, settings);
+  if (!targets.length && !settings.reminderSendEmpty) return { status: "no-todos", count: 0 };
+  const payload = buildReport ? await buildReport(targets, todos) : buildDiscordReminderPayload(targets, plannerDate, settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled ? "📌 Todo 리마인더" : undefined);
   const claimId = await store.claim(plannerDate, "discord", now);
   if (!claimId) return { status: "duplicate", count: targets.length };
-  const expanded = settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled;
   try {
-    await send(buildDiscordReminderPayload(targets, plannerDate, expanded ? "📌 Todo 리마인더" : undefined));
+    await send(payload);
   } catch {
     try { await store.release(claimId); } catch { logError("[reminder] Discord notification failed and its delivery claim could not be released."); }
     logError("[reminder] Discord notification failed; it can be retried when the claim is released.");
@@ -175,34 +190,147 @@ export const loadReminderTodos = async (db: D1Database, plannerDate: string): Pr
   return result.results;
 };
 
-const loadExpandedReminderTodos = async (db: D1Database, plannerDate: string, dueSoonDays: number): Promise<ReminderTodo[]> => {
+/** Five-minute KST slots; one delivery claim per planner date. */
+export function isReportDue(now: Date, sendMinute = 21 * 60): boolean {
+  const korea = new Date(now.getTime() + KST_OFFSET_MS);
+  const minute = korea.getUTCHours() * 60 + korea.getUTCMinutes();
+  return Number.isInteger(sendMinute) && sendMinute >= 0 && sendMinute < 1440 && sendMinute % 5 === 0 && minute === sendMinute;
+}
+
+export function normalizeReportMinute(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 1440 && value % 5 === 0 ? value : 21 * 60;
+}
+
+const safeLabel = (value: string) => sanitizeTitle(value)
+  .replace(/[<>]/g, character => character === "<" ? "＜" : "＞")
+  .replace(/[\\`*_~|\[\]()]/g, character => "\\" + character)
+  .slice(0, 160);
+const duration = (minutes: number) => `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
+const grouped = (todos: ReminderTodo[], key: "projectName" | "categoryName", fallback: string) => {
+  const counts = new Map<string, { done: number; total: number }>();
+  for (const todo of todos) {
+    const name = todo[key] || fallback;
+    const count = counts.get(name) ?? { done: 0, total: 0 };
+    count.total++;
+    if (todo.completed) count.done++;
+    counts.set(name, count);
+  }
+  const sorted = [...counts.entries()].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]));
+  const lines = sorted.slice(0, 5).map(([name, count]) => `• ${safeLabel(name)} · ${count.done}/${count.total}`);
+  if (sorted.length > 5) lines.push(`• 외 ${sorted.length - 5}개 그룹`);
+  return lines.join("\n") || "오늘 예정 작업 없음";
+};
+
+export function buildDailyReport(todos: ReminderTodo[], targets: ReminderTodo[], plannerDate: string, minutes: number, goalMinutes: number, test = false): DiscordReminderPayload {
+  const today = todos.filter(todo => (!todo.planningState || todo.planningState === "SCHEDULED")
+    && (!todo.archived || (todo.completed && todo.date === plannerDate))
+    && reminderTodoOccursOnDate(todo, plannerDate));
+  const completed = today.filter(todo => todo.completed).length;
+  const rate = today.length ? Math.round(completed * 100 / today.length) : null;
+  const pendingLines = targets.slice(0, MAX_TITLES).map(todo => `• ${safeLabel(todo.title) || "제목 없음"}`);
+  if (targets.length > MAX_TITLES) pendingLines.push(`• 외 ${targets.length - MAX_TITLES}개`);
+  const goal = goalMinutes > 0 ? ` / 목표 ${duration(goalMinutes)} · ${Math.round(minutes * 100 / goalMinutes)}%` : " · 목표 미설정";
+  return {
+    content: test ? "🧪 Tern 테스트 발송" : "📋 Tern 일일 리포트",
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      title: test ? "테스트 · 일일 리포트" : "오늘의 작업 리포트",
+      description: `${plannerDate} · 한국 시간 · 하루 기준 오전 3시`,
+      color: targets.length ? 0xE5B66D : 0x67BE9B,
+      fields: [
+        { name: "오늘 예정 작업", value: `${completed}/${today.length} 완료 · ${rate === null ? "예정 없음" : rate + "%"}\n미완료 ${today.length - completed}개`, inline: true },
+        { name: "측정 시간", value: duration(minutes) + goal, inline: true },
+        { name: `알림 대상 미완료 · ${targets.length}개`, value: pendingLines.join("\n") || "알림 대상 없음" },
+        { name: "프로젝트별 완료 / 예정", value: grouped(today, "projectName", "프로젝트 없음"), inline: true },
+        { name: "카테고리별 완료 / 예정", value: grouped(today, "categoryName", "미분류"), inline: true },
+      ],
+      footer: { text: test ? "테스트 발송 · 정기 리포트와 별도" : "Tern · 발송 시점의 일정 및 시간 기록" },
+    }],
+  };
+}
+
+const loadReportTodos = async (db: D1Database, plannerDate: string, dueSoonDays: number): Promise<ReminderTodo[]> => {
   const dueEnd = addDateDays(plannerDate, Math.max(1, dueSoonDays));
-  const result = await db.prepare("SELECT id, title, date, due_date AS dueDate, completed, archived, repeat FROM todos WHERE user_id = ? AND archived = 0 AND completed = 0 AND (date <= ? OR due_date <= ?) ORDER BY COALESCE(due_date, date) ASC, created_at ASC, id ASC").bind(USER_ID, plannerDate, dueEnd).all<ReminderTodo>();
+  const result = await db.prepare(`SELECT t.id, t.title, t.date, t.due_date AS dueDate, t.completed, t.archived, t.repeat,
+    t.planning_state AS planningState, p.name AS projectName, c.name AS categoryName
+    FROM todos t LEFT JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id
+    LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
+    WHERE t.user_id = ? AND ((t.archived = 0 AND t.completed = 0 AND (t.date <= ? OR t.due_date <= ?))
+      OR (t.completed = 1 AND (t.date = ? OR (t.archived = 0 AND t.repeat != 'NONE' AND t.date <= ?))))
+    ORDER BY t.date ASC, t.created_at ASC, t.id ASC`).bind(USER_ID, plannerDate, dueEnd, plannerDate, plannerDate).all<ReminderTodo>();
   return result.results;
 };
 
 const loadReminderSettings = async (db: D1Database): Promise<ReminderSettings> => {
-  const row = await db.prepare("SELECT reminder_today_enabled AS reminderTodayEnabled, reminder_overdue_enabled AS reminderOverdueEnabled, reminder_due_soon_enabled AS reminderDueSoonEnabled, reminder_due_soon_days AS reminderDueSoonDays FROM planner_settings WHERE user_id = ? LIMIT 1").bind(USER_ID).first<ReminderSettings>();
+  const row = await db.prepare("SELECT reminder_today_enabled AS reminderTodayEnabled, reminder_overdue_enabled AS reminderOverdueEnabled, reminder_due_soon_enabled AS reminderDueSoonEnabled, reminder_due_soon_days AS reminderDueSoonDays, reminder_send_minute AS reminderSendMinute, reminder_send_empty AS reminderSendEmpty, daily_goal_minutes AS dailyGoalMinutes FROM planner_settings WHERE user_id = ? LIMIT 1").bind(USER_ID).first<ReminderSettings>();
   return row ? { ...DEFAULT_REMINDER_SETTINGS, ...row } : DEFAULT_REMINDER_SETTINGS;
 };
 
+async function reportMinutes(db: D1Database, date: string, now: Date): Promise<number> {
+  const [stored, active] = await db.batch<{ minutes?: number; startedAt?: string }>([
+    db.prepare("SELECT COALESCE(SUM(duration_minutes),0) AS minutes FROM focus_sessions WHERE user_id = ? AND mode = 'FOCUS' AND planner_date = ?").bind(USER_ID, date),
+    db.prepare("SELECT started_at AS startedAt FROM active_timers WHERE user_id = ?").bind(USER_ID),
+  ]);
+  const minutes = Number(stored.results[0]?.minutes ?? 0);
+  const start = active.results[0]?.startedAt;
+  const startMs = typeof start === "string" ? Date.parse(start) : NaN;
+  const running = Number.isFinite(startMs)
+    ? finalizeRange(startMs, now.getTime()).segments.filter(segment => segment.plannerDate === date).reduce((sum, segment) => sum + segment.durationMinutes, 0)
+    : 0;
+  return Math.max(0, minutes) + running;
+}
+
 const createDiscordSender = (webhookUrl: string) => async (payload: DiscordReminderPayload) => {
-  const response = await fetch(webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const response = await fetch(webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), redirect: "error", signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("Discord notification failed.");
 };
 
-export async function runDiscordIncompleteTodoReminder(env: Bindings, now = new Date()): Promise<ReminderRunResult> {
+/** Authenticated preview reads the same report as the scheduled job; never sends. */
+export async function previewDailyReport(env: Bindings, now = new Date()) {
   const plannerDate = getReminderPlannerDate(now);
   const settings = await loadReminderSettings(env.DB);
-  const expanded = settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled;
+  const todos = await loadReportTodos(env.DB, plannerDate, settings.reminderDueSoonDays);
+  const targets = selectIncompleteTodoReminderTargets(todos, plannerDate, settings);
+  const payload = buildDailyReport(todos, targets, plannerDate, await reportMinutes(env.DB, plannerDate, now), settings.dailyGoalMinutes ?? 0);
+  const enabled = Boolean(settings.reminderTodayEnabled || settings.reminderOverdueEnabled || settings.reminderDueSoonEnabled);
+  return { configured: Boolean(env.DISCORD_WEBHOOK_URL), enabled, wouldSend: enabled && (targets.length > 0 || Boolean(settings.reminderSendEmpty)), payload };
+}
+
+/** Test uses a separate per-day claim, never consumes the scheduled report claim. */
+export async function sendTestDailyReport(env: Bindings, now = new Date()): Promise<ReminderRunResult> {
+  if (!env.DISCORD_WEBHOOK_URL) return { status: "missing-secret", count: 0 };
+  const { payload } = await previewDailyReport(env, now);
+  const store = createD1NotificationStore(env.DB);
+  const claim = await store.claim(getReminderPlannerDate(now), "discord-test", now);
+  if (!claim) return { status: "duplicate", count: 0 };
+  payload.content = "🧪 Tern 테스트 발송";
+  if (payload.embeds?.[0]) {
+    payload.embeds[0].title = "테스트 · 일일 리포트";
+    payload.embeds[0].footer.text = "테스트 발송 · 정기 리포트와 별도";
+  }
+  try { await createDiscordSender(env.DISCORD_WEBHOOK_URL)(payload); }
+  catch {
+    try { await store.release(claim); } catch { console.error("[reminder] Test claim release failed."); }
+    return { status: "failed", count: 0 };
+  }
+  try { if (await store.markSent(claim, now)) return { status: "sent", count: 0 }; } catch { /* Keep claim to avoid duplicates. */ }
+  return { status: "sent-unconfirmed", count: 0 };
+}
+
+export async function runDiscordIncompleteTodoReminder(env: Bindings, now = new Date()): Promise<ReminderRunResult> {
+  if (!env.DISCORD_WEBHOOK_URL) return { status: "missing-secret", count: 0 };
+  const plannerDate = getReminderPlannerDate(now);
+  const settings = await loadReminderSettings(env.DB);
+  if (!isReportDue(now, normalizeReportMinute(settings.reminderSendMinute))) return { status: "disabled", count: 0 };
   return executeIncompleteTodoReminder({
     webhookUrl: env.DISCORD_WEBHOOK_URL,
     plannerDate,
     now,
     settings,
-    loadTodos: (date) => expanded ? loadExpandedReminderTodos(env.DB, date, settings.reminderDueSoonDays) : loadReminderTodos(env.DB, date),
+    loadTodos: (date) => loadReportTodos(env.DB, date, settings.reminderDueSoonDays),
+    buildReport: async (targets, todos) => buildDailyReport(todos, targets, plannerDate, await reportMinutes(env.DB, plannerDate, now), settings.dailyGoalMinutes ?? 0),
     store: createD1NotificationStore(env.DB),
-    send: env.DISCORD_WEBHOOK_URL ? createDiscordSender(env.DISCORD_WEBHOOK_URL) : async () => undefined,
+    send: createDiscordSender(env.DISCORD_WEBHOOK_URL),
   });
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plannerPreferencesPatchSchema } from "./settingsValidation";
+import { plannerPreferencesPatchSchema, plannerSettingsInputSchema } from "./settingsValidation";
 
 describe("planner preferences patch", () => {
   it("accepts a daily goal and per-project WIP limits", () => {
@@ -18,5 +18,14 @@ describe("planner preferences patch", () => {
     expect(plannerPreferencesPatchSchema.safeParse({ dailyGoalMinutes: -1 }).success).toBe(false);
     expect(plannerPreferencesPatchSchema.safeParse({ wipLimits: { p1: { TODO: 0 } } }).success).toBe(false);
     expect(plannerPreferencesPatchSchema.safeParse({ wipLimits: { p1: { REVIEW: 2 } } }).success).toBe(false);
+  });
+});
+
+describe("Discord schedule settings", () => {
+  it("accepts five-minute slots and preserves omitted legacy fields", () => {
+    expect(plannerSettingsInputSchema.parse({ reminderSendMinute: 1435, reminderSendEmpty: true })).toMatchObject({ reminderSendMinute: 1435, reminderSendEmpty: true });
+    expect(plannerSettingsInputSchema.parse({}).reminderSendMinute).toBeUndefined();
+    expect(plannerSettingsInputSchema.parse({}).reminderSendEmpty).toBeUndefined();
+    for (const value of [-5, 1440, 1261, 0.5, "1260"]) expect(plannerSettingsInputSchema.safeParse({ reminderSendMinute: value }).success).toBe(false);
   });
 });

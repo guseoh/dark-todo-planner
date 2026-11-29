@@ -7,6 +7,8 @@ export type PlannerSettings = {
   reminderOverdueEnabled: boolean;
   reminderDueSoonEnabled: boolean;
   reminderDueSoonDays: number;
+  reminderSendMinute: number;
+  reminderSendEmpty: boolean;
   /** Daily time-tracking goal in minutes (0 = no goal). */
   dailyGoalMinutes: number;
   /** Kanban WIP limits per project and workflow status. */

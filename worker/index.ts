@@ -177,7 +177,10 @@ app.onError((error, c) => {
 export default {
   fetch: (request: Request, env: Bindings, executionContext: ExecutionContext) => app.fetch(request, env, executionContext),
   scheduled: (controller: ScheduledController, env: Bindings, executionContext: ExecutionContext) => {
-    if (controller.cron === "0 12 * * *") executionContext.waitUntil(runDiscordIncompleteTodoReminder(env, new Date(controller.scheduledTime)).then(() => undefined));
-    if (controller.cron === "*/5 * * * *") executionContext.waitUntil(runDueTodoReminders(env, new Date(controller.scheduledTime)).then(() => undefined));
+    if (controller.cron === "*/5 * * * *") {
+      const now = new Date(controller.scheduledTime);
+      executionContext.waitUntil(runDiscordIncompleteTodoReminder(env, now).then(() => undefined));
+      executionContext.waitUntil(runDueTodoReminders(env, now).then(() => undefined));
+    }
   },
 } satisfies ExportedHandler<Bindings>;
