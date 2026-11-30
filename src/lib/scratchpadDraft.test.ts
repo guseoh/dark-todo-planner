@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isScratchpadRecoveryNeeded, parseScratchpadDraft } from "./scratchpadDraft";
+import { formatScratchpadDateDivider, isScratchpadRecoveryNeeded, parseScratchpadDraft } from "./scratchpadDraft";
 
 describe("scratchpad local recovery", () => {
   it("accepts a valid recovery draft", () => {
@@ -18,5 +18,9 @@ describe("scratchpad local recovery", () => {
 
   it("rejects unbounded drafts", () => {
     expect(parseScratchpadDraft(JSON.stringify({ content: "x".repeat(2_000_001), savedAt: 123 }))).toBeNull();
+  });
+
+  it("places the horizontal rule below the date heading in date dividers", () => {
+    expect(formatScratchpadDateDivider("2026-11-30")).toBe("\n### 2026-11-30 (월)\n\n---\n");
   });
 });
