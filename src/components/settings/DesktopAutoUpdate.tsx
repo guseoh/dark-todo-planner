@@ -42,6 +42,7 @@ export function DesktopAutoUpdate() {
       .then((unlisten) => { if (active) stopProgress = unlisten; else unlisten(); }).catch(() => {});
     let stopQuit: (() => void) | undefined;
     void listen("tern-request-quit", async () => {
+      void invoke("desktop_quit_ack").catch(() => {});
       let release: (() => void) | undefined;
       try {
         await flushPendingDeletes();

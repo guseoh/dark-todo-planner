@@ -49,6 +49,41 @@ export type PendingTodoDelete = {
 };
 
 const getMessage = (error: unknown) => (error instanceof Error ? error.message : "Todo 요청 처리 중 오류가 발생했습니다.");
+export type TodoCompletionPayload = Pick<Todo, "id" | "completed" | "workflowStatus" | "updatedAt">;
+export const mergeCompletionTodo = (base: Todo, completion: TodoCompletionPayload): Todo => ({
+  ...base,
+  ...completion,
+});
+
+/** Pure list filter and sort shared by `useTodos` and unit tests. */
+export const selectFilteredTodos = (
+  sourceTodos: Todo[],
+  archivedTodos: Todo[],
+  allTodos: Todo[],
+  duplicateTodoIds: ReadonlySet<string>,
+  filters: TodoFilters,
+): Todo[] => {
+  let result = filters.archived === "ARCHIVED" ? archivedTodos : filters.archived === "ALL" ? allTodos : sourceTodos;
+  const keyword = filters.query.trim().toLowerCase();
+  if (keyword) result = result.filter((todo) => `${todo.title} ${todo.memo || ""} ${todo.category?.name || ""}`.toLowerCase().includes(keyword));
+  if (filters.status === "ACTIVE") result = result.filter((todo) => !todo.completed);
+  if (filters.status === "COMPLETED") result = result.filter((todo) => todo.completed);
+  if (filters.workflowStatus !== "ALL") result = result.filter((todo) => (todo.workflowStatus || (todo.completed ? "DONE" : "TODO")) === filters.workflowStatus);
+  if (filters.priority !== "ALL") result = result.filter((todo) => todo.priority === filters.priority);
+  if (filters.projectId === "unassigned") result = result.filter((todo) => !todo.projectId);
+  else if (filters.projectId) result = result.filter((todo) => todo.projectId === filters.projectId);
+  if (filters.categoryId === "uncategorized") result = result.filter((todo) => !todo.categoryId);
+  else if (filters.categoryId) result = result.filter((todo) => todo.categoryId === filters.categoryId);
+  if (filters.duplicatesOnly) result = result.filter((todo) => duplicateTodoIds.has(todo.id));
+  if (filters.planningState && filters.planningState !== "ALL") result = result.filter((todo) => todo.planningState === filters.planningState);
+  if (filters.date) result = result.filter((todo) => todoOccursOnDate(todo, filters.date));
+  return [...result].sort((a, b) => {
+    if (filters.sort === "OLDEST") return a.createdAt.localeCompare(b.createdAt);
+    if (filters.sort === "PRIORITY") return priorityRank[b.priority] - priorityRank[a.priority];
+    if (filters.sort === "DATE_ASC") return a.date.localeCompare(b.date);
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+};
 const toTodoRequestBody = (todo: Todo | (Partial<Todo> & TodoInput)) => {
   const { id, userId, createdAt, updatedAt, category, startTime, endTime, ...body } = todo;
   void id; void userId; void createdAt; void updatedAt; void category; void startTime; void endTime;
@@ -239,9 +274,12 @@ export function useTodos() {
         const body = completionOnly ? { completed: next.completed } : toTodoRequestBody(next);
         const path = `/api/todos/${id}${completionOnly ? "/completion" : ""}`;
         const mutation: QueueMutationInput = { kind: "UPDATE", method: "PUT", path, body };
-        const result = await runQueueableMutation<{ todo: Todo }>(mutation,
-          () => api<{ todo: Todo }>(path, { method: "PUT", ...jsonBody(body) }));
-        return result.queued ? next : result.data!.todo;
+        const result = await runQueueableMutation<{ todo: Todo | TodoCompletionPayload }>(mutation,
+          () => api<{ todo: Todo | TodoCompletionPayload }>(path, { method: "PUT", ...jsonBody(body) }));
+        if (result.queued) return next;
+        return completionOnly
+          ? mergeCompletionTodo(next, result.data!.todo)
+          : result.data!.todo as Todo;
       });
       // Serialize writes for the same item. A rejected request does not block
       // subsequent saves; the latest edit still wins in the local UI.
@@ -528,28 +566,10 @@ export function useTodos() {
     return todos.filter((todo) => days.some((day) => todoOccursOnDate(todo, day)));
   }, [todos]);
 
-  const filterTodos = useCallback((filters: TodoFilters) => {
-    let result = filters.archived === "ARCHIVED" ? archivedTodos : filters.archived === "ALL" ? allTodos : todos;
-    const keyword = filters.query.trim().toLowerCase();
-    if (keyword) result = result.filter((todo) => `${todo.title} ${todo.memo || ""} ${todo.category?.name || ""}`.toLowerCase().includes(keyword));
-    if (filters.status === "ACTIVE") result = result.filter((todo) => !todo.completed);
-    if (filters.status === "COMPLETED") result = result.filter((todo) => todo.completed);
-    if (filters.workflowStatus !== "ALL") result = result.filter((todo) => (todo.workflowStatus || (todo.completed ? "DONE" : "TODO")) === filters.workflowStatus);
-    if (filters.priority !== "ALL") result = result.filter((todo) => todo.priority === filters.priority);
-    if (filters.projectId === "unassigned") result = result.filter((todo) => !todo.projectId);
-    else if (filters.projectId) result = result.filter((todo) => todo.projectId === filters.projectId);
-    if (filters.categoryId === "uncategorized") result = result.filter((todo) => !todo.categoryId);
-    else if (filters.categoryId) result = result.filter((todo) => todo.categoryId === filters.categoryId);
-    if (filters.duplicatesOnly) result = result.filter((todo) => duplicateTodoIds.has(todo.id));
-    if (filters.planningState && filters.planningState !== "ALL") result = result.filter((todo) => todo.planningState === filters.planningState);
-    if (filters.date) result = result.filter((todo) => todoOccursOnDate(todo, filters.date));
-    return [...result].sort((a, b) => {
-      if (filters.sort === "OLDEST") return a.createdAt.localeCompare(b.createdAt);
-      if (filters.sort === "PRIORITY") return priorityRank[b.priority] - priorityRank[a.priority];
-      if (filters.sort === "DATE_ASC") return a.date.localeCompare(b.date);
-      return b.createdAt.localeCompare(a.createdAt);
-    });
-  }, [allTodos, archivedTodos, duplicateTodoIds, todos]);
+  const filterTodos = useCallback(
+    (filters: TodoFilters) => selectFilteredTodos(todos, archivedTodos, allTodos, duplicateTodoIds, filters),
+    [allTodos, archivedTodos, duplicateTodoIds, todos],
+  );
 
   const stats = useMemo(() => {
     const todayTodos = getTodayTodos(); const weekTodos = getWeekTodos(); const monthTodos = getMonthTodos();
