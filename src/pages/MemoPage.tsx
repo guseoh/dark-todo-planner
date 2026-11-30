@@ -281,7 +281,8 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
           void submit();
         }
       }}>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <IconPicker compact value={memoIcon} onChange={setMemoIcon} color={memoDisplayColor(color)} name={title || "메모"} triggerLabel={memoIcon ? "메모 아이콘 변경" : "메모 아이콘 추가"} />
         <label className="memo-document-title-label flex-1"><span className="sr-only">제목</span><input className="memo-document-title-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="메모 제목" autoFocus={!initial} /></label>
         <span className="shrink-0 text-xs text-ui-muted" role="status">{isSubmitting ? "저장 중…" : error ? "저장 오류" : isDirty ? "저장 대기" : "저장됨"}</span>
         <details className="relative shrink-0">
@@ -299,28 +300,25 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
         </details>
       </div>
       {documentNotice ? <p role="status" className="text-xs text-ui-muted">{documentNotice}</p> : null}
-      <div className={inline ? "memo-document-metadata" : "grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"}>
-        <fieldset className="min-w-0 space-y-1.5">
-          <legend className="text-xs font-semibold text-ink-400">메모 색상</legend>
-          <div role="group" aria-label="메모 색상 선택" className="memo-color-picker flex min-h-10 flex-wrap items-center gap-2">
-            {memoColors.map((item) => (
-              <button key={item.value} type="button" aria-label={item.label}
-                aria-pressed={color.toLowerCase() === item.value.toLowerCase()}
-                title={item.label} disabled={isSubmitting} onClick={() => setColor(item.value)}
-                className="memo-color-swatch" style={{ backgroundColor: item.value }} />
-            ))}
-            {!memoColors.some((item) => item.value.toLowerCase() === color.toLowerCase()) ? (
-              <button type="button" className="memo-color-swatch" style={{ backgroundColor: memoDisplayColor(color) }}
-                aria-label="기존 메모 색상" aria-pressed={true} title="기존 메모 색상 유지" />
-            ) : null}
-          </div>
-        </fieldset>
-        <fieldset className="min-w-0"><legend className="text-xs font-semibold text-ink-400">메모 아이콘</legend><IconPicker value={memoIcon} onChange={setMemoIcon} color={memoDisplayColor(color)} name={title || "메모"} /></fieldset>
-        <label className="flex min-h-9 items-center gap-2 px-2 text-xs font-semibold text-ink-300"><input type="checkbox" checked={pinned} disabled={isSubmitting} onChange={(event) => setPinned(event.target.checked)} className="h-4 w-4 accent-accent-500" />고정</label>
-      </div>
-
-      <section aria-label="메모 내용" data-editor-width={width} className={inline ? "memo-edit-section memo-edit-section--inline space-y-2" : "memo-edit-section space-y-2"}>
-        <div className="memo-rich-toolbar">
+      <div className={inline ? "memo-document-metadata border-b border-ui-divider pb-2" : "flex flex-wrap items-center justify-between gap-2 border-b border-ui-divider pb-2"}>
+        <div role="group" aria-label="메모 색상 선택" className="memo-color-picker flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-ui-muted">색상</span>
+          {memoColors.map((item) => (
+            <button key={item.value} type="button" aria-label={item.label}
+              aria-pressed={color.toLowerCase() === item.value.toLowerCase()}
+              title={item.label} disabled={isSubmitting} onClick={() => setColor(item.value)}
+              className="memo-color-swatch" style={{ backgroundColor: item.value }} />
+          ))}
+          {!memoColors.some((item) => item.value.toLowerCase() === color.toLowerCase()) ? (
+            <button type="button" className="memo-color-swatch" style={{ backgroundColor: memoDisplayColor(color) }}
+              aria-label="기존 메모 색상" aria-pressed={true} title="기존 메모 색상 유지" />
+          ) : null}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <label className="flex min-h-8 cursor-pointer items-center gap-1.5 rounded px-2 text-xs font-medium text-ink-300 hover:bg-ui-hover">
+            <input type="checkbox" checked={pinned} disabled={isSubmitting} onChange={(event) => setPinned(event.target.checked)} className="h-3.5 w-3.5 accent-accent-500" />
+            고정
+          </label>
           <button type="button" className="memo-rich-toolbar__source" onClick={toggleWidth} aria-pressed={width === "wide"}>전체 폭</button>
           {showSource ? <button type="button" className="memo-rich-toolbar__source" onClick={() => setSourcePreview((value) => !value)}
             aria-label={sourcePreview ? "Markdown 원본 편집" : "Markdown 서식 미리보기"}>{sourcePreview ? "원본 편집" : "서식 미리보기"}</button> : null}
@@ -330,6 +328,9 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
             {showSource ? "시각 편집" : "원본"}
           </button> : null}
         </div>
+      </div>
+
+      <section aria-label="메모 내용" data-editor-width={width} className={inline ? "memo-edit-section memo-edit-section--inline space-y-2" : "memo-edit-section space-y-2"}>
         {!(showSource && sourcePreview) ? <EditorFormatToolbar active={showSource ? undefined : activeFormat}
           onAction={(action) => (showSource ? rawEditorRef : richEditorRef).current?.action(action)} /> : null}
         {requiresSource ? (

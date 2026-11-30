@@ -168,7 +168,7 @@ export function AllTodosPage({
           })); }}>{showingUnplanned ? "전체 보기" : `미계획 ${unplannedCount}개 보기`}</button>
         </div>
       ) : null}
-      <div className="relative z-20 border-b border-ui-divider bg-ui-canvas py-2 lg:sticky lg:top-14">
+      <div className="relative z-10 border-b border-ui-divider bg-ui-canvas py-2 lg:sticky lg:top-14">
         <TodoFilter filters={filters} onChange={(next) => { setFilters(next); setSelectedIds(new Set()); }} categories={categories} projects={projects} />
       </div>
 

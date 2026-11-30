@@ -1,6 +1,12 @@
+import { formatKoreanDate } from "./date";
+
 export const SCRATCHPAD_DRAFT_KEY = "dark-todo-planner:scratchpad-recovery";
 
 export type ScratchpadDraft = { content: string; savedAt: number };
+
+export function formatScratchpadDateDivider(date: string) {
+  return `\n### ${date} (${formatKoreanDate(date, "EEE")})\n\n---\n`;
+}
 
 export function parseScratchpadDraft(raw: string | null): ScratchpadDraft | null {
   if (!raw) return null;

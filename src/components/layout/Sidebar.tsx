@@ -131,7 +131,7 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
 
   return (
     <>
-      <aside className={`relative sticky top-14 z-20 hidden h-[calc(100vh-3.5rem)] shrink-0 self-start transition-[width] duration-150 ease-out sm:block ${inlineExpanded ? "w-[218px]" : "w-16"}`} data-sidebar-mode={mode} data-compact-window={compactWindow ? "true" : "false"} data-sidebar-hover-expanded={hoverExpanded ? "true" : "false"}>
+      <aside className={`sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 self-start transition-[width] duration-150 ease-out sm:block ${!inlineExpanded && hoverExpanded ? "z-[35]" : "z-20"} ${inlineExpanded ? "w-[218px]" : "w-16"}`} data-sidebar-mode={mode} data-compact-window={compactWindow ? "true" : "false"} data-sidebar-hover-expanded={hoverExpanded ? "true" : "false"}>
         <nav className={`flex h-full min-h-0 flex-col border-r border-ui-divider bg-[var(--sidebar-bg)] px-2 py-2.5 ${!inlineExpanded && hoverExpanded ? "absolute left-0 top-0 z-30 w-[218px] shadow-xl" : "w-full"}`} onMouseEnter={openHoverPanel} onMouseLeave={closeHoverPanel} onFocusCapture={openHoverPanel} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) closeHoverPanel(); }}>
           <div className={`mb-3 flex shrink-0 items-center ${showExpandedContent ? "justify-between gap-1" : "flex-col gap-1.5"}`}>
             <button type="button" onClick={() => onChangeView("today")} aria-label="Tern 홈" title={collapsed && !hoverExpanded ? "Tern" : undefined}

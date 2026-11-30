@@ -12,7 +12,7 @@ import type { Todo, TodoInput } from "../types/todo";
 import { requiresRawScratchpadEditing } from "../lib/scratchpadEditorSafety";
 import { ApiError, api, jsonBody } from "../lib/api/client";
 import { markDraftRecovery, registerRecoveryDraft } from "../lib/desktopSafety";
-import { SCRATCHPAD_DRAFT_KEY, isScratchpadRecoveryNeeded, parseScratchpadDraft, type ScratchpadDraft } from "../lib/scratchpadDraft";
+import { formatScratchpadDateDivider, SCRATCHPAD_DRAFT_KEY, isScratchpadRecoveryNeeded, parseScratchpadDraft, type ScratchpadDraft } from "../lib/scratchpadDraft";
 
 type ScratchpadResponse = {
   scratchpad: {
@@ -388,8 +388,7 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
   };
 
   const insertDateDivider = () => {
-    const date = todayKey();
-    const divider = `\n---\n### ${date} (${formatKoreanDate(date, "EEE")})\n`;
+    const divider = formatScratchpadDateDivider(todayKey());
     if (!sourceMode) { richEditorRef.current?.insertMarkdown(divider); return; }
     const { start } = selection();
     applyContent(content.slice(0, start) + divider + content.slice(start));

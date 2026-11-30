@@ -2797,7 +2797,6 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
   outline-offset: 1px;
 }
 .memo-rich-toolbar__source {
-  margin-left: auto;
   border-color: var(--ui-divider);
   white-space: nowrap;
 }
@@ -3003,13 +3002,18 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .memo-page .memo-document-title-input:focus-visible { border-bottom-color: var(--memo-accent, var(--ui-focus)); }
 .memo-page .memo-document-title-input::placeholder { color: var(--text-muted); opacity: .9; }
 .memo-page .memo-document-metadata {
-  display: flex; flex-wrap: wrap; align-items: flex-end;
-  justify-content: space-between; gap: .5rem 1rem;
+  display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: .45rem .85rem;
 }
 .memo-page .memo-document-metadata fieldset legend { font-size: .68rem; color: var(--text-muted); font-weight: 500; }
-.memo-page .memo-document-metadata .memo-color-picker { min-height: 30px; gap: .35rem; }
+.memo-page .memo-document-metadata .memo-color-picker { min-height: 28px; gap: .35rem; }
 .memo-page .memo-document-metadata .memo-color-swatch { width: 22px; height: 22px; }
-.memo-page .memo-document-metadata label { min-height: 30px; }
+.memo-page .memo-document-metadata label { min-height: 28px; }
+.memo-page .memo-document-metadata .memo-rich-toolbar__source {
+  min-height: 28px;
+  padding: .2rem .55rem;
+  font-size: .73rem;
+}
 .memo-page .memo-edit-section--inline { flex: 1 1 auto; min-height: 280px; }
 .memo-page .memo-edit-section--inline .memo-rich-toolbar { padding-block: .35rem; }
 .memo-page .memo-edit-section--inline .rich-markdown-editor--memo {

@@ -8,6 +8,8 @@ type IconPickerProps = {
   onChange: (value: string) => void;
   color?: string;
   name: string;
+  compact?: boolean;
+  triggerLabel?: string;
 };
 
 type Tab = "emoji" | "icon" | "url";
@@ -103,7 +105,7 @@ const iconLabels: Record<LucideIconName, string> = {
   Settings: "설정",
 };
 
-export function IconPicker({ value, onChange, color = "#6366f1", name }: IconPickerProps) {
+export function IconPicker({ value, onChange, color = "#6366f1", name, compact = false, triggerLabel }: IconPickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -177,34 +179,49 @@ export function IconPicker({ value, onChange, color = "#6366f1", name }: IconPic
   };
 
   return (
-    <div ref={rootRef} className="relative">
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-secondary min-h-10 px-3 py-1.5 text-sm" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
-          <IconRenderer icon={value} color={color} name={name || "아이콘"} className="h-6 w-6" fallback="box" />
-          아이콘 선택
+    <div ref={rootRef} className={compact ? "relative shrink-0" : "relative"}>
+      {compact ? (
+        <button
+          type="button"
+          className="flex h-10 w-10 items-center justify-center rounded-md border border-ui-divider bg-ui-surface transition hover:border-ui-control-border-hover hover:bg-ui-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus"
+          aria-expanded={open}
+          aria-label={triggerLabel || (value ? "아이콘 변경" : "아이콘 선택")}
+          title={triggerLabel || (value ? "아이콘 변경" : "아이콘 선택")}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <IconRenderer icon={value} color={color} name={name || "아이콘"} className="h-6 w-6 border-0 bg-transparent" fallback="box" />
         </button>
-        <input
-          className="field min-h-10 min-w-[220px] flex-1 py-1.5 text-sm"
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            applyValue(event.target.value);
-          }}
-          onPaste={handlePaste}
-          placeholder="emoji, lucide:BookOpen, 이미지 URL"
-          aria-label="아이콘 직접 입력"
-        />
-        {value ? (
-          <button type="button" className="icon-btn h-10 w-10" onClick={() => applyValue("")} aria-label="아이콘 제거">
-            <X size={15} />
-          </button>
-        ) : null}
-      </div>
-      <p className="mt-1 text-xs text-ink-500">Noticon에서 원하는 이모지나 아이콘을 복사한 뒤 붙여넣을 수 있습니다.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-secondary min-h-10 px-3 py-1.5 text-sm" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+              <IconRenderer icon={value} color={color} name={name || "아이콘"} className="h-6 w-6" fallback="box" />
+              아이콘 선택
+            </button>
+            <input
+              className="field min-h-10 min-w-[220px] flex-1 py-1.5 text-sm"
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                applyValue(event.target.value);
+              }}
+              onPaste={handlePaste}
+              placeholder="emoji, lucide:BookOpen, 이미지 URL"
+              aria-label="아이콘 직접 입력"
+            />
+            {value ? (
+              <button type="button" className="icon-btn h-10 w-10" onClick={() => applyValue("")} aria-label="아이콘 제거">
+                <X size={15} />
+              </button>
+            ) : null}
+          </div>
+          <p className="mt-1 text-xs text-ink-500">Noticon에서 원하는 이모지나 아이콘을 복사한 뒤 붙여넣을 수 있습니다.</p>
+        </>
+      )}
       {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
 
       {open ? (
-        <div className="absolute left-0 top-full z-40 mt-2 w-full max-w-xl rounded-xl border border-ink-700 bg-ink-900 p-3 shadow-soft">
+        <div className={`absolute left-0 top-full z-30 mt-2 rounded-xl border border-ink-700 bg-ink-900 p-3 shadow-soft ${compact ? "w-[min(32rem,calc(100vw-2.5rem))]" : "w-full max-w-xl"}`}>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {[
               ["emoji", "이모지"],
@@ -226,6 +243,11 @@ export function IconPicker({ value, onChange, color = "#6366f1", name }: IconPic
               <ExternalLink size={13} />
               Noticon 열기
             </a>
+            {compact && value ? (
+              <button type="button" className="rounded-lg border border-ink-700 px-2.5 py-1.5 text-xs font-semibold text-ink-300 hover:border-danger/50 hover:text-danger" onClick={() => applyValue("", true)}>
+                제거
+              </button>
+            ) : null}
             <button type="button" className="icon-btn h-8 w-8" onClick={() => setOpen(false)} aria-label="아이콘 선택기 닫기" title="닫기">
               <X size={14} />
             </button>
