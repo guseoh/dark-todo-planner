@@ -148,8 +148,10 @@ return async (input, init) => {
       if (method === "PUT" && !action) { const next = buildTodo(key, todo); return next ? json({ todo: setTodo(next) }) : bad(); }
       if (method === "PUT" && action === "completion") {
         if (typeof body.completed !== "boolean") return bad();
-        todo.workflowStatus = body.completed ? "DONE" : todo.workflowStatus === "DONE" ? "TODO" : todo.workflowStatus;
-        return json({ todo: setTodo(todo) });
+        todo.workflowStatus = body.completed ? "DONE" : "TODO";
+        todo.updatedAt = timestamp();
+        const saved = setTodo(todo);
+        return json({ todo: { id: saved.id, completed: saved.completed, workflowStatus: saved.workflowStatus, updatedAt: saved.updatedAt } });
       }
       if (method === "POST" && action === "trash") {
         if (todos.some(child => child.parentTodoId === todo.id) || memos.some(memo => memo.todoIds.includes(todo.id)) || entries.some(entry => entry.todoId === todo.id) || blocks.some(block => block.todoId === todo.id) || activeTimer?.todoId === todo.id) return json({ message: "연결된 Todo의 휴지통 처리는 QA에서 아직 지원하지 않습니다." }, 501);

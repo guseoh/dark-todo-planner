@@ -17,7 +17,10 @@ describe("isolated QA fixture", () => {
     expect(await (await qaFetch("/api/auth/session")).json()).toEqual({ authenticated: true, username: "QA fixture" });
     const created = await qaFetch("/api/offline/todos/test-id", request("PUT", { title: "QA 새 작업", workflowStatus: "TODO" }));
     expect(created.status).toBe(201);
-    expect((await (await qaFetch("/api/todos/test-id/completion", request("PUT", { completed: true }))).json()).todo.completed).toBe(true);
+    const completion = await (await qaFetch("/api/todos/test-id/completion", request("PUT", { completed: true }))).json();
+    expect(Object.keys(completion.todo).sort()).toEqual(["completed", "id", "updatedAt", "workflowStatus"]);
+    expect(completion.todo).toMatchObject({ id: "test-id", completed: true, workflowStatus: "DONE" });
+    expect((await (await qaFetch("/api/todos/test-id")).json()).todo).toMatchObject({ id: "test-id", title: "QA 새 작업", completed: true });
     const deleted = await (await qaFetch("/api/todos/test-id/trash", request("POST"))).json();
     expect((await qaFetch("/api/todos/test-id")).status).toBe(404);
     expect((await (await qaFetch("/api/trash/todos/" + deleted.trashId + "/restore", request("POST"))).json()).todoId).toBe("test-id");

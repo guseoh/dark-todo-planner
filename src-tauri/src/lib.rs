@@ -11,7 +11,7 @@ mod desktop_shortcuts;
 #[cfg(windows)]
 mod desktop_companion;
 use serde::Serialize;
-use std::{sync::atomic::{AtomicBool, Ordering}, time::Duration};
+use std::{sync::atomic::{AtomicBool, AtomicU64, Ordering}, time::Duration};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -34,6 +34,55 @@ impl UpdateGate {
             .map(|_| UpdateLease(&self.0))
             .map_err(|_| "다른 업데이트 작업이 진행 중입니다.".into())
     }
+}
+
+#[derive(Default)]
+struct QuitCoordinator {
+    requested: AtomicU64,
+    acknowledged: AtomicU64,
+}
+
+impl QuitCoordinator {
+    fn begin_request(&self) -> u64 {
+        self.requested.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    fn acknowledge(&self) {
+        let current = self.requested.load(Ordering::Acquire);
+        self.acknowledged.fetch_max(current, Ordering::AcqRel);
+    }
+
+    fn needs_fallback_exit(&self, sequence: u64) -> bool {
+        self.requested.load(Ordering::Acquire) == sequence
+            && self.acknowledged.load(Ordering::Acquire) < sequence
+    }
+}
+
+const QUIT_ACK_TIMEOUT: Duration = Duration::from_millis(1500);
+
+fn request_desktop_quit(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        if let Ok(_lease) = app.state::<UpdateGate>().acquire() {
+            app.exit(0);
+        }
+        return;
+    };
+    let sequence = app.state::<QuitCoordinator>().begin_request();
+    if window.emit("tern-request-quit", ()).is_err() {
+        if let Ok(_lease) = app.state::<UpdateGate>().acquire() {
+            app.exit(0);
+        }
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(QUIT_ACK_TIMEOUT);
+        if handle.state::<QuitCoordinator>().needs_fallback_exit(sequence) {
+            if let Ok(_lease) = handle.state::<UpdateGate>().acquire() {
+                handle.exit(0);
+            }
+        }
+    });
 }
 
 const SESSION_COOKIE: &str = "__Host-dtp_session";
@@ -285,6 +334,11 @@ fn desktop_quit(app: tauri::AppHandle, gate: State<'_, UpdateGate>) -> Result<()
     Ok(())
 }
 
+#[tauri::command]
+fn desktop_quit_ack(coordinator: State<'_, QuitCoordinator>) {
+    coordinator.acknowledge();
+}
+
 #[cfg(windows)]
 #[tauri::command]
 fn desktop_close_behavior(behavior: Option<desktop_window::CloseBehavior>, state: State<'_, desktop_window::DesktopWindowState>) -> Result<desktop_window::CloseBehavior, String> {
@@ -359,7 +413,7 @@ pub fn run() {
                 api.prevent_close();
                 #[cfg(windows)]
                 if window.state::<desktop_window::DesktopWindowState>().close_behavior() == desktop_window::CloseBehavior::Quit {
-                    let _ = window.emit("tern-request-quit", ());
+                    request_desktop_quit(window.app_handle());
                     return;
                 }
                 let _ = window.hide();
@@ -367,16 +421,17 @@ pub fn run() {
         })
         .manage(ApiClient { client, jar })
         .manage(UpdateGate::default())
+        .manage(QuitCoordinator::default())
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(windows)]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        desktop_api_request, desktop_update, desktop_quit, desktop_open_github, desktop_open_external_url,
+        desktop_api_request, desktop_update, desktop_quit, desktop_quit_ack, desktop_open_github, desktop_open_external_url,
         desktop_close_behavior, desktop_sync_tray_state, desktop_session_scope, desktop_shortcuts::desktop_shortcut_status,
         desktop_shortcuts::desktop_set_shortcut, desktop_companion::desktop_autostart, desktop_companion::desktop_notify,
         desktop_companion::desktop_open_mini, desktop_companion::desktop_set_mini_on_top
     ]);
     #[cfg(not(windows))]
-    let builder = builder.invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_open_github, desktop_open_external_url, desktop_session_scope]);
+    let builder = builder.invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_quit_ack, desktop_open_github, desktop_open_external_url, desktop_session_scope]);
     builder
         .setup(move |app| {
             #[cfg(windows)]
@@ -444,9 +499,7 @@ pub fn run() {
                     }
                     "quit" => {
                         show_main_window(app);
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.emit("tern-request-quit", ());
-                        }
+                        request_desktop_quit(app);
                     },
                     _ => {}
                 }
@@ -497,6 +550,21 @@ mod tests {
         assert!(gate.acquire().is_err());
         drop(lease);
         assert!(gate.acquire().is_ok());
+    }
+
+    #[test]
+    fn quit_coordinator_requires_fresh_ack_per_request() {
+        let coordinator = QuitCoordinator::default();
+        let first = coordinator.begin_request();
+        assert!(coordinator.needs_fallback_exit(first));
+        coordinator.acknowledge();
+        assert!(!coordinator.needs_fallback_exit(first));
+
+        let second = coordinator.begin_request();
+        assert!(!coordinator.needs_fallback_exit(first));
+        assert!(coordinator.needs_fallback_exit(second));
+        coordinator.acknowledge();
+        assert!(!coordinator.needs_fallback_exit(second));
     }
 }
 
