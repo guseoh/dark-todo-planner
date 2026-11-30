@@ -17,15 +17,16 @@ type Props = {
   defaultEnd: string;
   onClose: () => void;
   onCreate: (input: TimeEntryInput) => Promise<void>;
-  onUpdate: (id: string, input: Pick<TimeEntryInput, "startedAt" | "endedAt" | "title" | "categoryId">) => Promise<void>;
+  onUpdate: (id: string, input: TimeEntryInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 };
 
 /** Add or correct a measured interval — e.g. when the timer was left running or never started. */
 export function TimeEntryModal({ entry, categories, todos = [], defaultStart, defaultEnd, onClose, onCreate, onUpdate, onDelete }: Props) {
   const projects = useTodoQuickActions()?.projects ?? [];
-  const [target, setTarget] = useState("manual");
-  const [targetId, setTargetId] = useState("");
+  const [target, setTarget] = useState(entry?.todoId ? "todo" : entry?.projectId ? "project" : "manual");
+  const [targetId, setTargetId] = useState(entry?.todoId ?? entry?.projectId ?? "");
+  const [targetChanged, setTargetChanged] = useState(false);
   const [title, setTitle] = useState(entry?.title ?? "");
   const [categoryId, setCategoryId] = useState(entry?.categoryId ?? "");
   const [start, setStart] = useState(toLocalInput(entry?.startedAt ?? defaultStart));
@@ -53,7 +54,13 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
     if (!(Date.parse(end) > Date.parse(start))) { setError("종료 시각은 시작 시각보다 뒤여야 합니다."); return; }
     const times = { startedAt: fromLocalInput(start), endedAt: fromLocalInput(end) };
     const name = title.trim();
-    if (entry) { void run(() => onUpdate(entry.id, { ...times, title: name || undefined, categoryId: categoryId || null })); return; }
+    if (entry) {
+      const details = targetChanged && target === "todo"
+        ? { todoId: targetId }
+        : { title: name || undefined, categoryId: categoryId || null, ...(targetChanged ? { todoId: null, projectId: target === "project" ? targetId : null } : {}) };
+      void run(() => onUpdate(entry.id, { ...times, ...details }));
+      return;
+    }
     if (target === "todo") {
       if (!todos.some(todo => todo.id === targetId && !todo.archived)) { setError("Todo를 선택하세요."); return; }
       void run(() => onCreate({ ...times, todoId: targetId })); return;
@@ -67,23 +74,24 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
   };
 
   return (
-    <Modal title={entry ? "측정 기록 수정" : "측정 기록 추가"} description={entry ? "수정은 한 플래너 날짜 안에서만 가능합니다. 대상 연결은 유지됩니다." : "새벽 3시를 넘기는 새 기록은 날짜별로 분리됩니다."} onClose={busy ? () => undefined : onClose}>
+    <Modal title={entry ? "측정 기록 수정" : "측정 기록 추가"} description={entry ? "수정은 한 플래너 날짜 안에서만 가능합니다." : "새벽 3시를 넘기는 새 기록은 날짜별로 분리됩니다."} onClose={busy ? () => undefined : onClose}>
       <form className="grid gap-3" onSubmit={submit}>
-        {!entry ? <div className="grid gap-2">
+        <div className="grid gap-2">
           <label className="grid gap-1 text-xs font-semibold text-ui-secondary">측정 대상
-            <select className="field" value={target} onChange={event => { setTarget(event.target.value); setTargetId(""); }}>
+            <select className="field" value={target} onChange={event => { setTarget(event.target.value); setTargetId(""); setTargetChanged(true); }}>
               <option value="manual">카테고리 또는 자유 기록</option>
-              {todos.some(todo => !todo.archived) ? <option value="todo">Todo</option> : null}
-              {projects.some(project => !project.archived) ? <option value="project">프로젝트</option> : null}
+              {entry?.todoId || todos.some(todo => !todo.archived) ? <option value="todo">Todo</option> : null}
+              {entry?.projectId || projects.some(project => !project.archived) ? <option value="project">프로젝트</option> : null}
             </select>
           </label>
-          {target !== "manual" ? <select className="field" aria-label="측정 대상 선택" value={targetId} onChange={event => setTargetId(event.target.value)} required>
+          {target !== "manual" ? <select className="field" aria-label="측정 대상 선택" value={targetId} onChange={event => { setTargetId(event.target.value); setTargetChanged(true); }} required>
             <option value="">대상 선택</option>
             {target === "todo" ? todos.filter(todo => !todo.archived).map(todo => <option key={todo.id} value={todo.id}>{todo.title}</option>)
               : projects.filter(project => !project.archived).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+            {entry && targetId && !(target === "todo" ? todos : projects).some((item) => item.id === targetId && !item.archived) ? <option value={targetId}>기존 연결</option> : null}
           </select> : null}
-        </div> : null}
-        {entry || target !== "todo" ? <>
+        </div>
+        {(entry && !targetChanged) || target !== "todo" ? <>
         <label className="grid gap-1 text-xs font-semibold text-ui-secondary">내용
           <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder="예: 스프링 시큐리티 공부" autoFocus />
         </label>

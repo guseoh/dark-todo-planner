@@ -12,6 +12,7 @@ export const todoReminders = sqliteTable("todo_reminders", {
   todoId: text("todo_id").notNull().references(() => todos.id, { onDelete: "cascade" }),
   remindAt: text("remind_at").notNull(),
   channel: text("channel", { enum: ["DISCORD"] }).notNull().default("DISCORD"),
+  deliveryMode: text("delivery_mode", { enum: ["DISCORD", "DESKTOP", "BOTH"] }).notNull().default("DISCORD"),
   status: text("status", { enum: ["PENDING", "SENT", "CANCELLED"] }).notNull().default("PENDING"),
   sentAt: text("sent_at"),
   claimToken: text("claim_token"),
@@ -27,6 +28,7 @@ export const routineTemplates = sqliteTable("routine_templates", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   description: text("description"),
+  autoRunDays: text("auto_run_days"),
   ...timestamps,
 }, (table) => [index("routine_templates_user_updated_idx").on(table.userId, table.updatedAt)]);
 

@@ -7,6 +7,7 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
+  "vars": { "GITHUB_ACTIVITY_LOGIN": "guseoh" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -35,6 +36,7 @@
   "env": {
     "preview": {
       "name": "dark-todo-planner-preview",
+      "vars": { "GITHUB_ACTIVITY_LOGIN": "guseoh" },
       "d1_databases": [
         {
           "binding": "DB",
@@ -63,6 +65,7 @@
     },
     "production": {
       "name": "dark-todo-planner",
+      "vars": { "GITHUB_ACTIVITY_LOGIN": "guseoh" },
       "placement": {
         "mode": "smart"
       },

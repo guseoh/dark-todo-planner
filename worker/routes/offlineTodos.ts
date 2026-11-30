@@ -1,5 +1,5 @@
 import { inheritProjectCategory } from "../projectDefaultCategory";
-import { and, eq, max, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -56,10 +56,6 @@ offlineTodoRoutes.put("/offline/todos/:id", async (c) => {
   const linkError = await validateLinks(db, userId, input);
   if (linkError) return c.json({ message: linkError }, 400);
 
-  const [maximum] = await db.select({ value: max(todos.order) }).from(todos).where(and(
-    eq(todos.userId, userId),
-    input.categoryId ? eq(todos.categoryId, input.categoryId) : sql`${todos.categoryId} IS NULL`,
-  ));
   const now = nowIso();
   const completed = input.completed || input.workflowStatus === "DONE";
   const row = {
@@ -87,10 +83,13 @@ offlineTodoRoutes.put("/offline/todos/:id", async (c) => {
     repeat: "NONE" as const,
     archived: input.archived || false,
     archivedAt: input.archived ? now : null,
-    order: input.order ?? (maximum.value ?? -1) + 1,
+    order: input.order ?? sql<number>`(SELECT COALESCE(MAX(sort_order), -1) + 1 FROM todos WHERE user_id = ${userId})`,
     createdAt: now,
     updatedAt: now,
   };
-  await db.insert(todos).values(row);
-  return c.json({ todo: (await serializeTodos(db, [row]))[0] }, 201);
+  const [saved] = await db.insert(todos).values(row).onConflictDoNothing({ target: todos.id }).returning();
+  if (saved) return c.json({ todo: (await serializeTodos(db, [saved]))[0] }, 201);
+  const [existing] = await db.select().from(todos).where(and(eq(todos.id, id), eq(todos.userId, userId))).limit(1);
+  if (existing) return c.json({ todo: (await serializeTodos(db, [existing]))[0] });
+  return c.json({ message: "Todo 동기화 ID가 충돌했습니다." }, 409);
 });

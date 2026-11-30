@@ -90,6 +90,9 @@ export function validateFullRestoreBackup(value: unknown): Record<string, unknow
     if (item.channel !== "DISCORD" || !["PENDING", "SENT", "CANCELLED"].some((status) => status === item.status)) {
       backupError(`todoReminders[${index}]의 알림 채널 또는 상태가 올바르지 않습니다.`);
     }
+    if (item.deliveryMode !== undefined && !["DISCORD", "DESKTOP", "BOTH"].some((mode) => mode === item.deliveryMode)) {
+      backupError(`todoReminders[${index}]의 전달 방식이 올바르지 않습니다.`);
+    }
     for (const time of [item.remindAt, item.createdAt, item.updatedAt, ...(item.sentAt == null ? [] : [item.sentAt])]) {
       if (!populated(time) || !Number.isFinite(Date.parse(time))) backupError(`todoReminders[${index}]의 시각이 올바르지 않습니다.`);
     }

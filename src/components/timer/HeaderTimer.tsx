@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
-import { Play, Square } from "lucide-react";
+import { Pause, Play, Square, X } from "lucide-react";
 import { getEntityColor } from "../../lib/entityColor";
 import { formatClock } from "../../lib/timeTracking";
 import type { TimerTarget } from "../../types/timeTracking";
@@ -58,6 +58,11 @@ export function HeaderTimer({ activeView }: { activeView?: string } = {}) {
   }, [active, elapsed]);
 
   if (!timer) return null;
+  if (!active && timer.pausedTitle) return <div className="header-timer" role="status">
+    <span className="max-w-28 truncate text-xs text-ui-muted">{timer.pausedTitle} · 일시정지</span>
+    <button type="button" className="btn-secondary text-xs" disabled={timer.busy} onClick={() => void timer.resume()}><Play size={12} />재개</button>
+    <button type="button" className="header-timer__stop" aria-label="일시정지 해제" onClick={timer.clearPause}><X size={13} /></button>
+  </div>;
   if (!active) return <QuickStart activeView={activeView} />;
   const category = categories.find(({ id }) => id === active.categoryId);
   const color = category ? getEntityColor(category, categories) : "var(--text-muted)";
@@ -68,6 +73,8 @@ export function HeaderTimer({ activeView }: { activeView?: string } = {}) {
         {active.categoryName ?? category?.name ?? "미분류"} · {active.todoTitle}
       </span>
       <ElapsedClock startedAt={active.startedAt} offsetMs={timer.offsetMs} className="text-sm font-semibold text-ui-text" />
+      <button type="button" className="header-timer__stop" onClick={() => void timer.pause()} disabled={timer.busy}
+        aria-label="시간 측정 일시정지" title="일시정지"><Pause size={13} aria-hidden="true" /></button>
       <button type="button" className="header-timer__stop" onClick={() => void timer.stop()} disabled={timer.busy}
         aria-label="시간 측정 정지" title="측정 정지">
         <Square size={13} fill="currentColor" aria-hidden="true" />

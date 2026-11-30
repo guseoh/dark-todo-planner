@@ -83,10 +83,13 @@ type MemoFormProps = {
   onDirtyChange?: (memoId: string, dirty: boolean) => void;
   onOpenTodo?: (id: string) => void;
   onOpenProject?: (id: string) => void;
+  onAddTodo: (input: TodoInput) => Promise<Todo | undefined> | Todo | undefined;
+  onDeleteMemo?: (id: string) => void;
+  onChecklist?: (memo: Memo, titles: string[]) => void;
   draftKey: string;
 };
 
-function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedMemo, todos, projects, onCancel, onSaved, large = false, inline = false, onColorPreview, onDirtyChange, onOpenTodo, onOpenProject, draftKey }: MemoFormProps) {
+function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedMemo, todos, projects, onCancel, onSaved, large = false, inline = false, onColorPreview, onDirtyChange, onOpenTodo, onOpenProject, onAddTodo, onDeleteMemo, onChecklist, draftKey }: MemoFormProps) {
   const initialDraft = useMemo(() => readDraft(draftKey, initial), [draftKey, initial]);
   const [title, setTitle] = useState(initialDraft?.title ?? initial?.title ?? "");
   const [content, setContent] = useState(initialDraft?.content ?? initial?.content ?? "");
@@ -116,6 +119,8 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
   const rawEditorRef = useRef<Pick<RichMarkdownHandle, "action"> | null>(null);
   const [activeFormat, setActiveFormat] = useState<ActiveFormatState>();
   const { width, toggleWidth } = useEditorWidth();
+  const [documentNotice, setDocumentNotice] = useState("");
+  const [convertingTodo, setConvertingTodo] = useState(false);
   const [sourceMode, setSourceMode] = useState(
     () => requiresRawScratchpadEditing(initialDraft?.content ?? initial?.content ?? ""),
   );
@@ -242,6 +247,31 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
     const timer = window.setTimeout(() => void submitRef.current(), initial ? 800 : 1200);
     return () => window.clearTimeout(timer);
   }, [content, currentSignature, error, initial?.id, isSubmitting]);
+  useEffect(() => {
+    if (!initial || submittingRef.current || changedSinceSaveRef.current || !lastDraftRef.current) return;
+    if (JSON.stringify([todoIds, projectIds]) === JSON.stringify([initial.todoIds, initial.projectIds])) return;
+    const draft = lastDraftRef.current;
+    baselineSignatureRef.current = JSON.stringify({
+      title: draft.title, content: draft.content, color: draft.color, icon: draft.icon,
+      pinned: draft.pinned, todoIds: initial.todoIds, projectIds: initial.projectIds,
+    });
+    setTodoIds(initial.todoIds);
+    setProjectIds(initial.projectIds);
+  }, [initial, projectIds, todoIds]);
+
+  const createTodo = async () => {
+    if (convertingTodo || !content.trim()) return;
+    setConvertingTodo(true);
+    try {
+      const saved = await onAddTodo({
+        title: (title.trim() || content.trim().split("\n")[0]).slice(0, 200), memo: content.slice(0, 5000), date: todayKey(),
+      });
+      if (saved) setTodoIds((current) => Array.from(new Set([...current, saved.id])));
+      setDocumentNotice(saved ? "오늘 할 일을 만들었습니다." : "할 일을 만들지 못했습니다.");
+    } catch { setDocumentNotice("할 일을 만들지 못했습니다."); }
+    finally { setConvertingTodo(false); }
+  };
+  const checklistTitles = uncheckedChecklistTitles(content);
 
   return (
     <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className={inline ? "memo-document-form" : "space-y-3"}
@@ -251,7 +281,24 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
           void submit();
         }
       }}>
-      <label className={inline ? "memo-document-title-label" : "block space-y-1 text-xs font-semibold text-ink-400"}><span className={inline ? "sr-only" : ""}>제목</span><input className={inline ? "memo-document-title-input" : "field text-sm font-semibold"} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="메모 제목" autoFocus={!initial} disabled={isSubmitting} /></label>
+      <div className="flex min-w-0 items-center gap-2">
+        <label className="memo-document-title-label flex-1"><span className="sr-only">제목</span><input className="memo-document-title-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="메모 제목" autoFocus={!initial} /></label>
+        <span className="shrink-0 text-xs text-ui-muted" role="status">{isSubmitting ? "저장 중…" : error ? "저장 오류" : isDirty ? "저장 대기" : "저장됨"}</span>
+        <details className="relative shrink-0">
+          <summary className="ui-icon-button list-none" aria-label="문서 작업"><Ellipsis size={17} /></summary>
+          <div className="absolute right-0 top-full z-20 grid min-w-44 gap-1 rounded border border-ui-divider bg-ui-elevated p-2 shadow-xl">
+            <button className="btn-secondary text-xs" type="button" disabled={convertingTodo || !content.trim()} onClick={() => void createTodo()}>할 일로 만들기</button>
+            {initial && checklistTitles.length ? <button className="btn-secondary text-xs" type="button" disabled={isDirty} onClick={() => onChecklist?.(initial, checklistTitles)}>체크리스트 {checklistTitles.length}개를 할 일로</button> : null}
+            <button className="btn-secondary text-xs" type="button" onClick={() => {
+              void navigator.clipboard.writeText(content).then(() => setDocumentNotice("Markdown을 복사했습니다."), () => setDocumentNotice("Markdown을 복사하지 못했습니다."));
+            }}>Markdown 복사</button>
+            <button className="btn-secondary text-xs" type="button" onClick={() => (showSource ? rawEditorRef : richEditorRef).current?.action("hr")}>구분선 삽입</button>
+            <button className="btn-secondary text-xs" type="button" aria-pressed={width === "wide"} onClick={toggleWidth}>전체 폭 전환</button>
+            {initial && onDeleteMemo ? <button className="btn-secondary text-xs text-danger" type="button" disabled={isSubmitting} onClick={() => onDeleteMemo(initial.id)}>삭제</button> : null}
+          </div>
+        </details>
+      </div>
+      {documentNotice ? <p role="status" className="text-xs text-ui-muted">{documentNotice}</p> : null}
       <div className={inline ? "memo-document-metadata" : "grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"}>
         <fieldset className="min-w-0 space-y-1.5">
           <legend className="text-xs font-semibold text-ink-400">메모 색상</legend>
@@ -478,6 +525,11 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
   const [split, setSplit] = useState(() => {
     try { return localStorage.getItem("dark-todo-planner:memo-split") === "1"; } catch { return false; }
   });
+  const listScrollTop = useRef(0);
+  const attachList = useCallback((node: HTMLElement | null) => { if (node) node.scrollTop = listScrollTop.current; }, []);
+  const [sort, setSort] = useState<"updated" | "title" | "created">("updated");
+  const [filterColor, setFilterColor] = useState("");
+  const [filterProject, setFilterProject] = useState("");
   const [checklist, setChecklist] = useState<{ memo: Memo; titles: string[] } | null>(null);
   const [converting, setConverting] = useState(false);
   const updateDirty = useCallback((id: string, dirty: boolean) => {
@@ -535,12 +587,16 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
   const todosById = useMemo(() => new Map(todos.map((todo) => [todo.id, todo.title])), [todos]);
   const projectsById = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
   const filteredMemos = useMemo(() => memos.filter((memo) => {
+    if (filterColor && resolveMemoColor(memo.color).toLowerCase() !== filterColor) return false;
+    if (filterProject && !memo.projectIds.includes(filterProject)) return false;
     if (memoView === "pinned" && !memo.pinned) return false;
     if (memoView === "linked" && !memo.todoIds.length && !memo.projectIds.length) return false;
     if (!normalizedQuery) return true;
     const linkedNames = [...memo.todoIds.map((id) => todosById.get(id) || ""), ...memo.projectIds.map((id) => projectsById.get(id) || "")];
     return [memo.title || "", memo.content, ...linkedNames].join("\n").toLocaleLowerCase("ko-KR").includes(normalizedQuery);
-  }), [memos, memoView, normalizedQuery, todosById, projectsById]);
+  }).sort((left, right) => sort === "title" ? memoDisplayTitle(left).localeCompare(memoDisplayTitle(right), "ko")
+    : sort === "created" ? right.createdAt.localeCompare(left.createdAt) : right.updatedAt.localeCompare(left.updatedAt)),
+  [memos, memoView, normalizedQuery, todosById, projectsById, filterColor, filterProject, sort]);
   const pinnedMemos = filteredMemos.filter((memo) => memo.pinned);
   const normalMemos = filteredMemos.filter((memo) => !memo.pinned);
   // Filtering the list does not change an explicitly opened document.
@@ -580,7 +636,11 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
     onSelect={selectMemo} onDelete={onDelete} onTogglePin={onTogglePin} onEdit={selectMemo}
     onCreateTodo={createTodoFromMemo} onCreateChecklistTodos={(memo, titles) => setChecklist({ memo, titles })} />;
   const hasEditor = creating || Boolean(selectedMemo);
-  const editorCallbacks = { onOpenTodo, onOpenProject, onDirtyChange: updateDirty, onColorPreview: handleColorPreview, onSaved: showSaved };
+  const editorCallbacks = {
+    onOpenTodo, onOpenProject, onDirtyChange: updateDirty, onColorPreview: handleColorPreview, onSaved: showSaved, onAddTodo,
+    onDeleteMemo: (id: string) => { void onDelete(id); closeMemoTab(id); },
+    onChecklist: (memo: Memo, titles: string[]) => setChecklist({ memo, titles }),
+  };
 
   return (
     <div className="page-shell memo-page memo-page--workspace">
@@ -596,10 +656,24 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
         onList={showList} onSelect={openTab} onClose={closeMemoTab}
         onReopen={() => reopen(availableIds)} canReopen={closed.some((id) => availableIds.includes(id))} />
       <div className={`memo-workspace memo-workspace--editor memo-workspace--tabs ${split && hasEditor ? "memo-workspace--split" : ""}`}>
-        {!hasEditor || split ? <section className={`memo-collections ${hasEditor ? "max-xl:hidden" : ""}`} aria-label="메모 목록">
+        {!hasEditor || split ? <section ref={attachList} onScroll={(event) => { listScrollTop.current = event.currentTarget.scrollTop; }}
+          className={`memo-collections ${hasEditor ? "max-xl:hidden" : ""}`} aria-label="메모 목록">
           <div className="memo-list-heading">
             <span>내 메모</span>
             <span>{filteredMemos.length}개</span>
+          </div>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <select className="field w-auto text-xs" aria-label="메모 정렬" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+              <option value="updated">최근 수정순</option><option value="title">제목순</option><option value="created">생성일순</option>
+            </select>
+            <select className="field w-auto max-w-40 text-xs" aria-label="메모 프로젝트 필터" value={filterProject} onChange={(event) => setFilterProject(event.target.value)}>
+              <option value="">모든 프로젝트</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+            </select>
+            <div className="flex items-center gap-1" role="group" aria-label="메모 색상 필터">
+              {memoColors.map(({ label, value }) => <button type="button" key={value} title={label} aria-label={`${label} 메모만 보기`}
+                aria-pressed={filterColor === value} className="h-4 w-4 rounded-full aria-pressed:ring-2 aria-pressed:ring-ui-focus"
+                style={{ backgroundColor: value }} onClick={() => setFilterColor((current) => current === value ? "" : value)} />)}
+            </div>
           </div>
           <div className="page-toolbar memo-toolbar">
             <label className="memo-search relative min-w-0 flex-1">

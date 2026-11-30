@@ -2,7 +2,7 @@
  * Last bootstrap answer, kept in IndexedDB so the next visit can draw the app before the network answers.
  * Anything that goes wrong here (private mode, quota, blocked upgrade) simply means "no snapshot".
  */
-export type Snapshot = { savedAt: number; date: string; data: Record<string, unknown> };
+export type Snapshot = { savedAt: number; date: string; data: Record<string, unknown>; sessionScope?: string };
 export type SnapshotStore = {
   read: () => Promise<Snapshot | null>;
   write: (snapshot: Snapshot) => Promise<void>;

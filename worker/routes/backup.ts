@@ -327,5 +327,4 @@ const handleImport = async (c: Context<{ Bindings: Bindings; Variables: Variable
     throw error;
   }
 };
-backupRoutes.post("/backup/import", handleImport);
 backupRoutes.post("/migrate/local-storage", handleImport);

@@ -123,7 +123,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
     setSaving(true);
     setReferenceError("");
     try {
-      const saved = await Promise.resolve(onSave(todo.id, {
+      const nextFields: Partial<Todo> = {
         title: title.trim(),
         memo: memo || undefined,
         categoryId: categoryId || undefined,
@@ -139,7 +139,11 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
         workflowStatus,
         referenceUrl: referenceUrl.trim() || undefined,
         referenceLabel: referenceUrl.trim() ? (referenceLabel.trim() || undefined) : undefined,
-      }));
+      };
+      const updates = Object.fromEntries(Object.entries(nextFields)
+        .filter(([key, value]) => value !== todo[key as keyof Todo]));
+      if (!Object.keys(updates).length) { onClose(); return; }
+      const saved = await onSave(todo.id, updates);
       if (!saved) {
         setReferenceError("Todo 저장에 실패했습니다. 입력 내용을 유지했으니 다시 시도해주세요.");
         return;

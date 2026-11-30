@@ -4,6 +4,12 @@ use std::sync::Arc;
 mod session_vault;
 #[cfg(windows)]
 mod instance_signal;
+#[cfg(windows)]
+mod desktop_window;
+#[cfg(windows)]
+mod desktop_shortcuts;
+#[cfg(windows)]
+mod desktop_companion;
 use serde::Serialize;
 use std::{sync::atomic::{AtomicBool, Ordering}, time::Duration};
 use tauri::{
@@ -49,6 +55,15 @@ fn valid_token_shape(token: &str) -> bool {
     token.len() <= 512 && token.starts_with("v2.") && token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
+#[tauri::command]
+fn desktop_session_scope(state: State<'_, ApiClient>) -> Option<String> {
+    if cfg!(feature = "qa") { return None; }
+    use sha2::{Digest, Sha256};
+    let origin = Url::parse(API_ORIGIN).ok()?;
+    let token = session_token(&state.jar, &origin)?;
+    valid_token_shape(&token).then(|| format!("{:x}", Sha256::digest(token.as_bytes())))
+}
+
 fn restore_session(jar: &Jar) {
     #[cfg(windows)]
     match session_vault::read() {
@@ -76,6 +91,35 @@ struct ApiResponse {
 struct UpdateState {
     installed_version: String,
     available_version: Option<String>,
+    release_notes: Option<String>,
+    published_at: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+struct UpdateProgress {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+struct TrayTimerMenu(MenuItem);
+
+#[tauri::command]
+fn desktop_sync_tray_state(app: tauri::AppHandle, active_title: Option<String>, elapsed_label: Option<String>, remaining_today_count: Option<u32>) -> Result<(), String> {
+    if cfg!(feature = "qa") { return Ok(()); }
+    let Some(tray) = app.tray_by_id("tern-tray") else { return Ok(()); };
+    let mut tooltip = String::from("Tern");
+    if let Some(title) = active_title.as_ref() {
+        let title: String = title.chars().filter(|character| !character.is_control()).take(26).collect();
+        let elapsed: String = elapsed_label.unwrap_or_default().chars().filter(|character| !character.is_control()).take(12).collect();
+        tooltip.push_str(&format!(" · {title} {elapsed}"));
+    }
+    if let Some(count) = remaining_today_count {
+        tooltip.push_str(&format!(" · 남은 {count}개"));
+    }
+    if let Some(menu) = app.try_state::<TrayTimerMenu>() {
+        menu.0.set_enabled(active_title.is_some()).map_err(|error| error.to_string())?;
+    }
+    tray.set_tooltip(Some(tooltip)).map_err(|error| error.to_string())
 }
 
 fn trusted_api_url(path: &str) -> Result<Url, String> {
@@ -93,6 +137,7 @@ fn trusted_api_url(path: &str) -> Result<Url, String> {
 
 #[tauri::command]
 async fn desktop_api_request(
+    app: tauri::AppHandle,
     state: State<'_, ApiClient>,
     path: String,
     method: String,
@@ -135,6 +180,9 @@ async fn desktop_api_request(
         if session_vault::clear().is_err() { eprintln!("Tern could not remove expired session from vault."); }
         state.jar.add_cookie_str(&format!("{SESSION_COOKIE}=; Path=/; Secure; Max-Age=0"), &url);
     }
+    if ((auth_path == "/api/auth/logout" && status == 200) || status == 401) && !cfg!(feature = "qa") {
+        if let Some(window) = app.get_webview_window("mini") { let _ = window.close(); }
+    }
     Ok(ApiResponse { status, body, content_type })
 }
 
@@ -149,10 +197,10 @@ async fn desktop_update(
     let installed_version = app.package_info().version.to_string();
     if cfg!(feature = "qa") {
         if install { return Err("QA 빌드는 업데이트를 설치할 수 없습니다.".into()); }
-        return Ok(UpdateState { installed_version, available_version: None });
+        return Ok(UpdateState { installed_version, available_version: None, release_notes: None, published_at: None });
     }
     if !check_now && !install {
-        return Ok(UpdateState { installed_version, available_version: None });
+        return Ok(UpdateState { installed_version, available_version: None, release_notes: None, published_at: None });
     }
     let _lease = gate.acquire()?;
     if install && expected_version.as_deref().filter(|v| !v.is_empty()).is_none() {
@@ -161,20 +209,26 @@ async fn desktop_update(
     let updater = app.updater().map_err(|_| "업데이트 설정을 읽지 못했습니다.".to_string())?;
     let available = updater.check().await.map_err(|_| "업데이트 확인에 실패했습니다.".to_string())?;
     let Some(update) = available else {
-        return Ok(UpdateState { installed_version, available_version: None });
+        return Ok(UpdateState { installed_version, available_version: None, release_notes: None, published_at: None });
     };
     let available_version = Some(update.version.clone());
+    let release_notes = update.body.clone();
+    let published_at = update.date.map(|date| date.to_string());
     if install {
         if expected_version.as_deref() != Some(update.version.as_str()) {
             return Err("새 버전 정보가 변경되었습니다. 다시 확인한 후 설치해 주세요.".into());
         }
         // The Windows updater verifies the signature and exits this process to
         // hand control to the signed NSIS installer.
-        update.download_and_install(|_, _| {}, || {}).await.map_err(|_| "업데이트 다운로드 또는 서명 검증·설치에 실패했습니다.".to_string())?;
+        let mut downloaded = 0;
+        update.download_and_install(|length, total| {
+            downloaded += length as u64;
+            let _ = app.emit("tern-update-progress", UpdateProgress { downloaded, total });
+        }, || {}).await.map_err(|_| "업데이트 다운로드 또는 서명 검증·설치에 실패했습니다.".to_string())?;
         // Tauri recommends restarting the app after the signed update installs.
         app.restart();
     }
-    Ok(UpdateState { installed_version, available_version })
+    Ok(UpdateState { installed_version, available_version, release_notes, published_at })
 }
 
 fn trusted_github_link(value: &str) -> Result<Url, String> {
@@ -232,6 +286,15 @@ fn desktop_quit(app: tauri::AppHandle, gate: State<'_, UpdateGate>) -> Result<()
 }
 
 #[cfg(windows)]
+#[tauri::command]
+fn desktop_close_behavior(behavior: Option<desktop_window::CloseBehavior>, state: State<'_, desktop_window::DesktopWindowState>) -> Result<desktop_window::CloseBehavior, String> {
+    match behavior {
+        Some(value) => state.set_close_behavior(value),
+        None => Ok(state.close_behavior()),
+    }
+}
+
+#[cfg(windows)]
 fn acquire_instance(directory: &std::path::Path) -> std::io::Result<Option<std::fs::File>> {
     std::fs::create_dir_all(directory)?;
     let lock = std::fs::OpenOptions::new()
@@ -255,10 +318,11 @@ fn show_main_window(app: &tauri::AppHandle) {
 // Take the OS-backed lock before Tauri, WebView2, or session restoration can start.
 pub fn run() {
     #[cfg(windows)]
-    let _instance = {
-        let directory = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+    let directory = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
             .expect("Windows local application data directory unavailable")
             .join(if cfg!(feature = "qa") { "io.github.guseoh.dark-todo-planner.qa" } else { "io.github.guseoh.dark-todo-planner" });
+    #[cfg(windows)]
+    let _instance = {
         match acquire_instance(&directory) {
             Ok(Some(lock)) => lock,
             Ok(None) => {
@@ -280,19 +344,50 @@ pub fn run() {
         .build()
         .expect("failed to construct native API client");
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.manage(desktop_window::DesktopWindowState::new(&directory));
+    let builder = builder
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
+            #[cfg(windows)]
+            if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+                window.state::<desktop_window::DesktopWindowState>().record(window);
+            }
             if cfg!(feature = "qa") { return; }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                #[cfg(windows)]
+                if window.state::<desktop_window::DesktopWindowState>().close_behavior() == desktop_window::CloseBehavior::Quit {
+                    let _ = window.emit("tern-request-quit", ());
+                    return;
+                }
                 let _ = window.hide();
             }
         })
         .manage(ApiClient { client, jar })
         .manage(UpdateGate::default())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_open_github, desktop_open_external_url])
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(windows)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        desktop_api_request, desktop_update, desktop_quit, desktop_open_github, desktop_open_external_url,
+        desktop_close_behavior, desktop_sync_tray_state, desktop_session_scope, desktop_shortcuts::desktop_shortcut_status,
+        desktop_shortcuts::desktop_set_shortcut, desktop_companion::desktop_autostart, desktop_companion::desktop_notify,
+        desktop_companion::desktop_open_mini, desktop_companion::desktop_set_mini_on_top
+    ]);
+    #[cfg(not(windows))]
+    let builder = builder.invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_open_github, desktop_open_external_url, desktop_session_scope]);
+    builder
         .setup(move |app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                app.state::<desktop_window::DesktopWindowState>().restore(&window);
+                if !cfg!(feature = "qa") && std::env::args_os().any(|arg| arg == "--minimized") {
+                    let _ = window.hide();
+                } else {
+                    let _ = window.show();
+                }
+            }
             #[cfg(windows)]
             if let Some(signal) = show_signal {
                 let handle = app.handle().clone();
@@ -302,30 +397,22 @@ pub fn run() {
             }
             // No global shortcuts or shared system tray actions in QA.
             if cfg!(feature = "qa") { return Ok(()); }
-            use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-            let quick_add = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyK);
-            app.handle().plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(move |app, shortcut, event| {
-                        if shortcut == &quick_add && event.state() == ShortcutState::Pressed {
-                            show_main_window(app);
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.emit("tern-open-quick-add", ());
-                            }
-                        }
-                    })
-                    .build(),
-            )?;
-            // A conflicting OS/app shortcut must not prevent Tern from starting.
-            if let Err(error) = app.global_shortcut().register(quick_add) {
-                eprintln!("Tern quick-add shortcut is unavailable: {error}");
-            }
+            #[cfg(windows)]
+            desktop_shortcuts::install(app.handle())?;
+            #[cfg(windows)]
+            desktop_companion::configure(app.handle())?;
             let open = MenuItem::with_id(app, "open", "Tern 열기", true, None::<&str>)?;
+            let add = MenuItem::with_id(app, "quick-add", "빠른 Todo 추가", true, None::<&str>)?;
+            let stop = MenuItem::with_id(app, "timer-stop", "타이머 정지", false, None::<&str>)?;
+            let mini = MenuItem::with_id(app, "mini", "미니 창 열기", true, None::<&str>)?;
             let check = MenuItem::with_id(app, "check", "업데이트 확인", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &check, &quit])?;
+            let timer_separator = tauri::menu::PredefinedMenuItem::separator(app)?;
+            let update_separator = tauri::menu::PredefinedMenuItem::separator(app)?;
+            let menu = Menu::with_items(app, &[&open, &add, &mini, &timer_separator, &stop, &update_separator, &check, &quit])?;
+            app.manage(TrayTimerMenu(stop));
             // Windows convention: left click opens the app, right click shows the menu.
-            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("Tern")
+            let mut tray = TrayIconBuilder::with_id("tern-tray").menu(&menu).tooltip("Tern")
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
@@ -335,6 +422,20 @@ pub fn run() {
                 .on_menu_event(|app, event| {
                 match event.id().as_ref() {
                     "open" => show_main_window(app),
+                    "quick-add" => {
+                        show_main_window(app);
+                        if let Some(window) = app.get_webview_window("main") { let _ = window.emit("tern-open-quick-add", ()); }
+                    }
+                    "timer-stop" => {
+                        if let Some(window) = app.get_webview_window("main") { let _ = window.emit("tern-stop-timer", ()); }
+                    }
+                    #[cfg(windows)]
+                    "mini" => {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(error) = desktop_companion::desktop_open_mini(app).await { eprintln!("Tern could not open its mini window: {error}"); }
+                        });
+                    }
                     "check" => {
                         show_main_window(app);
                         if let Some(window) = app.get_webview_window("main") {

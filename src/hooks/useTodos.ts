@@ -9,6 +9,7 @@ import {
   flushTodoMutationQueue,
   listTodoMutations,
   OFFLINE_TODO_SYNC_REQUEST,
+  OFFLINE_TODO_DISCARDED,
   queueTodoMutation,
   shouldQueueTodoMutation,
   type QueuedTodoMutation,
@@ -25,7 +26,7 @@ import {
 } from "../lib/todoRecovery";
 
 const DELETE_UNDO_MS = 5000;
-const BULK_TRASH_CHUNK_SIZE = 3;
+const BULK_TRASH_CHUNK_SIZE = 50;
 
 export const defaultFilters: TodoFilters = {
   query: "",
@@ -170,11 +171,14 @@ export function useTodos() {
       }
     };
     const handleSyncRequest = () => { void sync(); };
+    const handleDiscard = () => { void loadTodos().catch(() => {}); };
     window.addEventListener(OFFLINE_TODO_SYNC_REQUEST, handleSyncRequest);
+    window.addEventListener(OFFLINE_TODO_DISCARDED, handleDiscard);
     if (navigator.onLine) void sync();
     return () => {
       active = false;
       window.removeEventListener(OFFLINE_TODO_SYNC_REQUEST, handleSyncRequest);
+      window.removeEventListener(OFFLINE_TODO_DISCARDED, handleDiscard);
     };
   }, [loadTodos]);
 

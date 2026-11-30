@@ -45,7 +45,7 @@ describe("GitHub public calendar parsing", () => {
   it("can use the GitHub public page without credentials", async () => {
     const mock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(allDays(365), { status: 200 }));
     try {
-      const result = await fetchGithubActivity(undefined);
+      const result = await fetchGithubActivity("guseoh");
       expect(result.source).toBe("github-public");
       expect(mock).toHaveBeenCalledOnce();
       expect(String(mock.mock.calls[0][0])).toBe("https://github.com/users/guseoh/contributions");

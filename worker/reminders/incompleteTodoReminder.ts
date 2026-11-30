@@ -356,6 +356,7 @@ export async function runDueTodoReminders(env: Bindings, now = new Date()): Prom
   const due = await env.DB.prepare(`SELECT r.id, r.todo_id AS todoId, t.title
     FROM todo_reminders r JOIN todos t ON t.id = r.todo_id
     WHERE r.user_id = ? AND r.status = 'PENDING' AND r.remind_at <= ?
+      AND r.delivery_mode IN ('DISCORD', 'BOTH')
       AND t.completed = 0 AND t.archived = 0
       AND r.claim_token IS NULL
     ORDER BY r.remind_at ASC LIMIT 25`).bind(USER_ID, nowIso).all<{ id: string; todoId: string; title: string }>();
@@ -364,6 +365,7 @@ export async function runDueTodoReminders(env: Bindings, now = new Date()): Prom
     const token = crypto.randomUUID();
     const claim = await env.DB.prepare(`UPDATE todo_reminders SET claim_token = ?, claimed_at = ?, updated_at = ?
       WHERE id = ? AND user_id = ? AND status = 'PENDING' AND remind_at <= ?
+        AND delivery_mode IN ('DISCORD', 'BOTH')
         AND claim_token IS NULL
         AND EXISTS (SELECT 1 FROM todos WHERE id = todo_reminders.todo_id AND completed = 0 AND archived = 0)`)
       .bind(token, nowIso, nowIso, reminder.id, USER_ID, nowIso).run();
@@ -382,7 +384,7 @@ export async function runDueTodoReminders(env: Bindings, now = new Date()): Prom
       }
       if (response.status >= 400 && response.status < 500 && response.status !== 408) {
         await env.DB.prepare(`UPDATE todo_reminders SET status = 'CANCELLED', claim_token = NULL, claimed_at = NULL, updated_at = ?
-          WHERE id = ? AND status = 'PENDING' AND claim_token = ?`).bind(nowIso, reminder.id, token).run();
+          WHERE id = ? AND status = 'PENDING' AND delivery_mode = 'DISCORD' AND claim_token = ?`).bind(nowIso, reminder.id, token).run();
         failed++;
         continue;
       }

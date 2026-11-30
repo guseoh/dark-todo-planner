@@ -156,7 +156,7 @@ githubRepositoryRoutes.get("/github/repositories/:owner/:repo/pulls/:number/deta
   const token = repositoryCredential(c.env, owner, repo);
   const key = url.toString();
   const hit = token ? undefined : detailsCache.get(key);
-  if (hit && hit.expires > Date.now()) return c.json(hit.data);
+  if (hit && hit.expires > Date.now() && c.req.query("refresh") !== "1") return c.json(hit.data);
   try {
     let request = token ? undefined : detailsInFlight.get(key);
     if (!request) {

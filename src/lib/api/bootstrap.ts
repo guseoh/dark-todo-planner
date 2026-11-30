@@ -1,7 +1,7 @@
 import { appFetch } from "./appFetch";
 import { todayKey } from "../date";
 import { markStartup } from "../perf";
-import { indexedDbSnapshotStore, type SnapshotStore } from "./snapshot";
+import { indexedDbSnapshotStore, type Snapshot, type SnapshotStore } from "./snapshot";
 
 /**
  * First-screen data arrives in one `/api/bootstrap` call that starts as soon as the page loads, in
@@ -26,6 +26,7 @@ let expected = new Set<string>();
 let inFlight: Promise<void> | null = null;
 let snapshotReady: Promise<boolean> = Promise.resolve(false);
 let store: SnapshotStore = indexedDbSnapshotStore;
+let activeSessionScope: string | undefined;
 /** Invalidates callbacks of an earlier startBootstrap (login/logout, tests). */
 let generation = 0;
 /** Counts writes made by the user; a fresh answer fetched before a write may predate it. */
@@ -36,7 +37,7 @@ export const bootstrapPaths = (date: string): string[] => [
   "/api/categories?limit=100", "/api/todos?archived=all&limit=100", "/api/projects?archived=all&limit=100",
   "/api/planner-settings", "/api/timer", "/api/goals?limit=100", "/api/routines",
   "/api/memos?limit=100", "/api/milestones?limit=100", "/api/project-decisions?limit=100",
-  `/api/time-entries?from=${date}&to=${date}`, `/api/daily-plans?date=${date}&limit=100`,
+  `/api/time-entries?from=${date}&to=${date}`,
 ];
 
 const LIVE_ONLY = /^\/api\/(timer|routines|time-entries)(\?|$)/;
@@ -53,17 +54,19 @@ export function onRevalidated(listener: () => void): () => void {
 /** Resolves true when a usable snapshot was loaded, so the app can draw before the session check returns. */
 export const snapshotAvailable = () => snapshotReady;
 
-export function startBootstrap(fetcher: typeof fetch = appFetch, date = todayKey(), snapshotStore: SnapshotStore = indexedDbSnapshotStore): Promise<void> {
+export function startBootstrap(fetcher: typeof fetch = appFetch, date = todayKey(), snapshotStore: SnapshotStore = indexedDbSnapshotStore,
+  { sessionScope, cachedSnapshot }: { sessionScope?: string; cachedSnapshot?: Promise<Snapshot | null> } = {}): Promise<void> {
   const mine = ++generation;
   store = snapshotStore;
+  activeSessionScope = sessionScope;
   primed.clear();
   staleServed.clear();
   expected = new Set(bootstrapPaths(date));
   const startedMutations = mutationCount;
   markStartup("bootstrap-sent");
 
-  snapshotReady = snapshotStore.read().then((snapshot) => {
-    if (mine !== generation || !snapshot) return false;
+  snapshotReady = (cachedSnapshot ?? snapshotStore.read()).then((snapshot) => {
+    if (mine !== generation || !snapshot || snapshot.sessionScope !== sessionScope) return false;
     let any = false;
     for (const [path, value] of Object.entries(snapshot.data)) {
       if (!expected.has(path) || !staleAllowed(path) || primed.has(path)) continue;
@@ -94,7 +97,7 @@ export function startBootstrap(fetcher: typeof fetch = appFetch, date = todayKey
           if (staleServed.has(path)) changed = true;
           primed.set(path, { value, arrivedAt, stale: false });
         }
-        void snapshotStore.write({ savedAt: Date.now(), date, data });
+        void snapshotStore.write({ savedAt: Date.now(), date, data, ...(sessionScope ? { sessionScope } : {}) });
       }
       if (staleServed.size && (changed || raced)) {
         staleServed.clear();
@@ -110,6 +113,7 @@ export function startBootstrap(fetcher: typeof fetch = appFetch, date = todayKey
 
 export function clearBootstrap() {
   generation += 1;
+  activeSessionScope = undefined;
   clearTimeout(refreshTimer);
   refreshTimer = undefined;
   primed.clear();
@@ -153,13 +157,14 @@ let lastRefreshAt = 0;
 export async function refreshSnapshot(fetcher: typeof fetch = appFetch) {
   const mine = generation;
   const targetStore = store;
+  const sessionScope = activeSessionScope;
   lastRefreshAt = Date.now();
   const date = todayKey();
   try {
     const response = await fetcher(`/api/bootstrap?date=${date}`, { credentials: "include", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return;
     const body = await response.json() as { data?: Record<string, unknown> };
-    if (mine === generation && body.data) await targetStore.write({ savedAt: Date.now(), date, data: body.data });
+    if (mine === generation && body.data) await targetStore.write({ savedAt: Date.now(), date, data: body.data, ...(sessionScope ? { sessionScope } : {}) });
   } catch { /* the next write schedules another attempt */ }
 }
 
