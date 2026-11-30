@@ -2,7 +2,7 @@ import { WeeklyTimetable } from "./WeeklyTimetable";
 import { UnscheduledCalendarTodos } from "./UnscheduledCalendarTodos";
 import type { Project } from "../../types/project";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Plus } from "lucide-react";
+import { CalendarCheck2, ChevronDown, ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import { addWeeks } from "date-fns";
 import { calculateRate, formatCompletionRate } from "../../lib/todo";
 import { formatKoreanDate, getWeekDays, parseDateKey, toDateKey, todayKey } from "../../lib/date";
@@ -250,7 +250,7 @@ export function WeeklyView({
               aria-expanded={showCompleted}
             >
               <span>완료 {selectedCompletedTodos.length}개</span>
-              {showCompleted ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <ChevronDown size={14} className={`transition-transform ${showCompleted ? "rotate-180" : ""}`} aria-hidden="true" />
             </button>
             {showCompleted ? (
               <div className="mt-1.5 space-y-1.5">

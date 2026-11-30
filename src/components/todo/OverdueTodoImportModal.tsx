@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, CopyPlus, MoveRight, Trash2 } from "lucide-react";
+import { ChevronDown, CopyPlus, MoveRight, Trash2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { formatKoreanDate } from "../../lib/date";
 import {
@@ -237,7 +237,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
                     <span id={"overdue-" + date} className="overdue-review__date-title">{dateLabel}</span>
                     <span className="overdue-review__date-count">{dateTodos.length}개</span>
                     {selectedCount > 0 ? <span className="overdue-review__date-selected">{selectedCount}개 선택</span> : null}
-                    {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+                    <ChevronDown size={16} className={`transition-transform ${expanded ? "" : "-rotate-90"}`} aria-hidden="true" />
                   </button>
                   <button type="button" className="overdue-review__date-delete"
                     onClick={() => void deleteDateTodos(date, dateTodos)}

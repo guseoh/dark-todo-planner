@@ -1,10 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IconPicker } from "../components/common/IconPicker";
+import { OfflineSyncIndicator } from "../components/common/OfflineSyncIndicator";
 import { Sidebar } from "../components/layout/Sidebar";
+import { CategoryTodoGroup } from "../components/todo/CategoryTodoGroup";
 import { AllTodosPage } from "./AllTodosPage";
 import { MemoPage } from "./MemoPage";
+import { ScratchpadPage } from "./ScratchpadPage";
 import type { Memo } from "../types/memo";
+import type { Todo } from "../types/todo";
 
 const sampleMemo: Memo = {
   id: "memo-1",
@@ -105,5 +109,48 @@ describe("UI layout regressions", () => {
     );
     expect(allTodosHtml).toContain("relative z-10 border-b border-ui-divider bg-ui-canvas py-2 lg:sticky lg:top-14");
     expect(allTodosHtml).not.toContain("relative z-20 border-b border-ui-divider");
+  });
+
+  it("uses unified list fold toggles, lifts the offline sync banner above the status bar, and omits scratchpad sample text", () => {
+    const todos: Todo[] = Array.from({ length: 7 }, (_, idx) => ({
+      id: `todo-${idx}`,
+      title: `작업 ${idx}`,
+      date: "2026-11-30",
+      planningState: "SCHEDULED",
+      workflowStatus: "TODO",
+      priority: "MEDIUM",
+      completed: false,
+      archived: false,
+      createdAt: "2026-11-30T00:00:00.000Z",
+      updatedAt: "2026-11-30T00:00:00.000Z",
+    }));
+    const groupHtml = renderToStaticMarkup(
+      <CategoryTodoGroup
+        group={{ category: null, todos, totalCount: todos.length, completedCount: 0, completionRate: 0 }}
+        collapsed={false}
+        onToggleCollapse={noop}
+        onStartEditCategory={noop}
+        onDeleteCategory={noop}
+        onAddTodo={async () => undefined}
+        onToggle={noop}
+        onDelete={noop}
+        onEditTodo={noop}
+      />,
+    );
+    expect(groupHtml).toContain('class="list-fold-toggle"');
+    expect(groupHtml).toContain("+2개 더보기");
+
+    const prevNavigator = globalThis.navigator;
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      const syncHtml = renderToStaticMarkup(<OfflineSyncIndicator />);
+      expect(syncHtml).toContain("lg:bottom-12");
+      expect(syncHtml).not.toContain("lg:bottom-4");
+    } finally {
+      vi.stubGlobal("navigator", prevNavigator);
+    }
+
+    const scratchHtml = renderToStaticMarkup(<ScratchpadPage />);
+    expect(scratchHtml).not.toContain("아무 내용이나 바로 작성하세요");
   });
 });

@@ -16,6 +16,7 @@ export type RichMarkdownHandle = {
   selectedText: () => string;
   selectedMarkdown: () => string;
   insertMarkdown: (markdown: string) => void;
+  insertDateSection: (headingText: string) => void;
   action: (action: RichAction) => void;
   undo: () => void;
   redo: () => void;
@@ -194,6 +195,34 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownHandle, {
     insertMarkdown: (markdown) => {
       const content = editor?.markdown?.parse(markdown).content;
       if (content?.length) editor?.chain().focus().insertContent(content).run();
+    },
+    insertDateSection: (headingText) => {
+      if (!editor) return;
+      const { from } = editor.state.selection;
+      editor
+        .chain()
+        .focus()
+        .insertContent([
+          { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: headingText }] },
+          { type: "paragraph" },
+          { type: "horizontalRule" },
+        ])
+        .run();
+      const doc = editor.state.doc;
+      let targetPos: number | null = null;
+      doc.nodesBetween(from, doc.content.size, (node, pos) => {
+        if (node.type.name === "horizontalRule" && targetPos === null) {
+          const before = pos > 0 ? doc.resolve(pos).nodeBefore : null;
+          if (before?.type.name === "paragraph" && before.content.size === 0) {
+            targetPos = pos - 1;
+          }
+          return false;
+        }
+        return true;
+      });
+      if (targetPos !== null) {
+        editor.commands.setTextSelection(targetPos);
+      }
     },
     action: (action) => {
       if (!editor) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatScratchpadDateDivider, isScratchpadRecoveryNeeded, parseScratchpadDraft } from "./scratchpadDraft";
+import { buildSourceDateDivider, formatScratchpadDateDivider, formatScratchpadDateHeading, isScratchpadRecoveryNeeded, parseScratchpadDraft } from "./scratchpadDraft";
 
 describe("scratchpad local recovery", () => {
   it("accepts a valid recovery draft", () => {
@@ -20,7 +20,13 @@ describe("scratchpad local recovery", () => {
     expect(parseScratchpadDraft(JSON.stringify({ content: "x".repeat(2_000_001), savedAt: 123 }))).toBeNull();
   });
 
-  it("places the horizontal rule below the date heading in date dividers", () => {
-    expect(formatScratchpadDateDivider("2026-11-30")).toBe("\n### 2026-11-30 (월)\n\n---\n");
+  it("places the horizontal rule below a writable blank line under the date heading", () => {
+    expect(formatScratchpadDateHeading("2026-11-30")).toBe("2026-11-30 (월)");
+    expect(formatScratchpadDateDivider("2026-11-30")).toBe("\n### 2026-11-30 (월)\n\n\n---\n");
+
+    const empty = buildSourceDateDivider("", 0, "2026-11-30");
+    expect(empty.nextContent).toBe("### 2026-11-30 (월)\n\n\n---\n");
+    const typed = empty.nextContent.slice(0, empty.nextCursor) + "오늘 메모" + empty.nextContent.slice(empty.nextCursor);
+    expect(typed).toBe("### 2026-11-30 (월)\n\n오늘 메모\n---\n");
   });
 });

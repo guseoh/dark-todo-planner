@@ -2,6 +2,7 @@ import type { Category } from "../../types/category";
 import type { Project } from "../../types/project";
 import type { TodoPlanningState, TodoPriority } from "../../types/todo";
 import { MarkdownEditor } from "../editor/MarkdownEditor";
+import { SelectField } from "../ui/SelectField";
 
 type TodoDetailFieldsProps = {
   date: string;
@@ -81,27 +82,27 @@ export function TodoDetailFields({
         <legend className="todo-composer-details__legend">분류</legend>
         <div className="todo-composer-details__grid">
           <label className="todo-composer-details__field">보관 위치
-            <select className="field" value={planningState} onChange={(event) => onPlanningStateChange(event.target.value as TodoPlanningState)}>
+            <SelectField wrapperClassName="w-full" value={planningState} onChange={(event) => onPlanningStateChange(event.target.value as TodoPlanningState)}>
               <option value="SCHEDULED">일정</option><option value="SOMEDAY">언젠가</option><option value="WAITING">대기</option>
-            </select>
+            </SelectField>
           </label>
           <label className="todo-composer-details__field">프로젝트
-            <select className="field" value={projectId} onChange={(event) => onProjectChange(event.target.value)}>
+            <SelectField wrapperClassName="w-full" value={projectId} onChange={(event) => onProjectChange(event.target.value)}>
               <option value="">프로젝트 없음</option>
               {projects.filter((project) => !project.archived).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
+            </SelectField>
           </label>
           <label className="todo-composer-details__field">우선순위
-            <select className="field" value={priority} onChange={(event) => onPriorityChange(event.target.value as TodoPriority)}>
+            <SelectField wrapperClassName="w-full" value={priority} onChange={(event) => onPriorityChange(event.target.value as TodoPriority)}>
               <option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option>
-            </select>
+            </SelectField>
           </label>
           {showCategory ? (
             <label className="todo-composer-details__field">카테고리
-              <select className="field" value={categoryId} onChange={(event) => onCategoryChange(event.target.value)}>
+              <SelectField wrapperClassName="w-full" value={categoryId} onChange={(event) => onCategoryChange(event.target.value)}>
                 <option value="">미분류</option>
                 {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-              </select>
+              </SelectField>
             </label>
           ) : null}
         </div>

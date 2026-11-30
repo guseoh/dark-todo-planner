@@ -5,6 +5,7 @@ import { BellRing, Check, Moon, Monitor, RefreshCw, Save, Sun } from "lucide-rea
 import { readThemePreference, setThemePreference, type ThemePreference } from "../lib/theme";
 import { StatCard } from "../components/common/StatCard";
 import { PageHeader } from "../components/common/PageHeader";
+import { SelectField } from "../components/ui/SelectField";
 import { CalendarExportCard } from "../components/settings/CalendarExportCard";
 import { CalendarFeedCard } from "../components/settings/CalendarFeedCard";
 import { ExportPanel } from "../components/settings/ExportPanel";
@@ -220,14 +221,14 @@ export function SettingsPage({
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-sm text-ui-secondary">발송 시 (KST)
-            <select className="field mt-1" value={Math.floor(draft.reminderSendMinute / 60)} onChange={event => setDraft(current => ({ ...current, reminderSendMinute: Number(event.target.value) * 60 + current.reminderSendMinute % 60 }))}>
+            <SelectField wrapperClassName="mt-1 w-full" value={Math.floor(draft.reminderSendMinute / 60)} onChange={event => setDraft(current => ({ ...current, reminderSendMinute: Number(event.target.value) * 60 + current.reminderSendMinute % 60 }))}>
               {Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, "0")}시</option>)}
-            </select>
+            </SelectField>
           </label>
           <label className="text-sm text-ui-secondary">발송 분
-            <select className="field mt-1" value={draft.reminderSendMinute % 60} onChange={event => setDraft(current => ({ ...current, reminderSendMinute: Math.floor(current.reminderSendMinute / 60) * 60 + Number(event.target.value) }))}>
+            <SelectField wrapperClassName="mt-1 w-full" value={draft.reminderSendMinute % 60} onChange={event => setDraft(current => ({ ...current, reminderSendMinute: Math.floor(current.reminderSendMinute / 60) * 60 + Number(event.target.value) }))}>
               {Array.from({ length: 12 }, (_, index) => index * 5).map(minute => <option key={minute} value={minute}>{String(minute).padStart(2, "0")}분</option>)}
-            </select>
+            </SelectField>
           </label>
         </div>
         <label className={optionCardClass(draft.reminderSendEmpty)}><input type="checkbox" className="settings-toggle" checked={draft.reminderSendEmpty} onChange={event => setDraft(current => ({ ...current, reminderSendEmpty: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">미완료 알림 대상이 없어도 발송</span><span className="mt-1 block text-xs text-ink-400">모든 알림 대상 조건이 꺼져 있으면 발송하지 않습니다.</span></span></label>
