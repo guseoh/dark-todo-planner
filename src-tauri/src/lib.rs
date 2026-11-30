@@ -101,7 +101,7 @@ struct UpdateProgress {
     total: Option<u64>,
 }
 
-struct TrayTimerMenu(MenuItem);
+struct TrayTimerMenu(MenuItem<tauri::Wry>);
 
 #[tauri::command]
 fn desktop_sync_tray_state(app: tauri::AppHandle, active_title: Option<String>, elapsed_label: Option<String>, remaining_today_count: Option<u32>) -> Result<(), String> {
