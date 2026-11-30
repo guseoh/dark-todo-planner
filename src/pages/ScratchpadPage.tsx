@@ -12,7 +12,7 @@ import type { Todo, TodoInput } from "../types/todo";
 import { requiresRawScratchpadEditing } from "../lib/scratchpadEditorSafety";
 import { ApiError, api, jsonBody } from "../lib/api/client";
 import { markDraftRecovery, registerRecoveryDraft } from "../lib/desktopSafety";
-import { formatScratchpadDateDivider, SCRATCHPAD_DRAFT_KEY, isScratchpadRecoveryNeeded, parseScratchpadDraft, type ScratchpadDraft } from "../lib/scratchpadDraft";
+import { buildSourceDateDivider, formatScratchpadDateHeading, SCRATCHPAD_DRAFT_KEY, isScratchpadRecoveryNeeded, parseScratchpadDraft, type ScratchpadDraft } from "../lib/scratchpadDraft";
 
 type ScratchpadResponse = {
   scratchpad: {
@@ -388,11 +388,15 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
   };
 
   const insertDateDivider = () => {
-    const divider = formatScratchpadDateDivider(todayKey());
-    if (!sourceMode) { richEditorRef.current?.insertMarkdown(divider); return; }
+    const date = todayKey();
+    if (!sourceMode) {
+      richEditorRef.current?.insertDateSection(formatScratchpadDateHeading(date));
+      return;
+    }
     const { start } = selection();
-    applyContent(content.slice(0, start) + divider + content.slice(start));
-    restoreSelection(start + divider.length);
+    const { nextContent, nextCursor } = buildSourceDateDivider(content, start, date);
+    applyContent(nextContent);
+    restoreSelection(nextCursor);
   };
 
   const undo = () => {
@@ -562,7 +566,7 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
   const saveLabel = saveState === "loading" ? "불러오는 중" : saveState === "saving" ? "저장 중..." : saveState === "dirty" ? "저장 대기" : saveState === "error" ? "저장 오류" : "저장됨";
   const lastSavedLabel = updatedAt ? new Date(updatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "";
 
-  const menuButtonClass = "rounded px-2 py-1 text-xs font-medium text-ink-300 hover:bg-ink-800 hover:text-ink-100";
+  const menuButtonClass = "ui-button ui-button--ghost ui-button--sm px-2.5 text-xs font-medium text-ink-300";
   const menuItemClass = "w-full rounded px-3 py-2 text-left text-xs text-ink-200 hover:bg-ink-800";
   const menuPanelClass = "absolute right-0 top-full z-40 mt-1 w-48 rounded-md border border-ui-divider bg-ui-elevated p-1 shadow-xl";
   const editingUnavailable = !loadedRef.current || Boolean(recoveryDraft);
@@ -621,7 +625,7 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
         </div>
       </header>
       {!sourcePreview ? <EditorFormatToolbar onAction={(action) => { if (!editingUnavailable) formatSelection(action); }} active={sourceMode ? undefined : activeFormat}>
-        <button type="button" className="btn-secondary shrink-0 text-xs" disabled={editingUnavailable} onClick={insertDateDivider} title="Ctrl+Shift+D">날짜 구분선</button>
+        <button type="button" className="ui-button ui-button--secondary ui-button--sm shrink-0" disabled={editingUnavailable} onClick={insertDateDivider} title="Ctrl+Shift+D">날짜 구분선</button>
       </EditorFormatToolbar> : null}
 
       {findOpen ? (
@@ -687,7 +691,6 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
         disabled={Boolean(recoveryDraft) || saveState === "loading" || (!loadedRef.current && saveState === "error")}
         className="editor-source-width w-full min-h-0 flex-1 resize-none border-0 bg-ui-canvas px-4 py-5 font-mono leading-7 text-ui-text sm:px-8 outline-none selection:bg-accent-500/35 disabled:opacity-60"
         style={{ fontSize: `${Math.round(16 * zoom / 100)}px`, whiteSpace: wrap ? "pre-wrap" : "pre" }}
-        placeholder="아무 내용이나 바로 작성하세요. 내용은 자동으로 저장됩니다."
         aria-label="낙서장 편집기"
       /> : <RichScratchpadEditor ref={richEditorRef} positionKey="scratchpad" onActiveFormatChange={setActiveFormat} markdown={content} onChange={applyContent} readOnly={Boolean(recoveryDraft) || saveState === "loading" || (!loadedRef.current && saveState === "error")} zoom={zoom} wrap={wrap} onShortcut={handleEditorKeyDown} /> }
 

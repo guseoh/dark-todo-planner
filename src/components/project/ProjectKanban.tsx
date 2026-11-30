@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronDown, ChevronRight, GripVertical, MoreHorizontal, Plus, Search } from "lucide-react";
+import { ChevronDown, GripVertical, MoreHorizontal, Plus, Search } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { TodoForm } from "../todo/TodoForm";
@@ -119,7 +119,7 @@ function KanbanColumn({ status, label, count, visibleCount, wipLimit, onWipLimit
         <div className="project-kanban-column__identity">
           {onToggleCollapse ? <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-[4px] px-1 text-sm font-semibold text-ink-100 hover:bg-ink-850 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/70"
             onClick={onToggleCollapse} aria-expanded={!collapsed}>
-            {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}{label}{collapsed ? ` ${count}` : ""}
+            <ChevronDown size={14} className={`transition-transform ${collapsed ? "-rotate-90" : ""}`} aria-hidden="true" />{label}{collapsed ? ` ${count}` : ""}
           </button> : <h4 className="px-1 text-sm font-semibold text-ink-100">{label}</h4>}
           <span className="project-kanban-column__count tabular-nums" aria-label={`${label} 작업 ${count}개`}>{count}</span>
         </div>

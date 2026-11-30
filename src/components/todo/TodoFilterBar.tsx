@@ -6,6 +6,7 @@ import type { Project } from "../../types/project";
 import type { TodoFilters, TodoPriorityFilter, TodoStatusFilter, TodoWorkflowStatus } from "../../types/todo";
 import { workflowStatusLabels } from "../../lib/todoLabels";
 import { TodoSearchInput } from "./TodoSearchInput";
+import { SelectField } from "../ui/SelectField";
 import { useSyncedWorkspaceItems } from "../../hooks/useSyncedWorkspaceItems";
 
 type TodoFilterBarProps = {
@@ -111,10 +112,10 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
       </div>
       {!showAdvanced && savedViews.length ? <div className="flex items-center gap-2 py-1">
         <label className="text-xs text-ui-muted" htmlFor="todo-saved-quick">저장된 보기</label>
-        <select id="todo-saved-quick" className="field min-h-8 w-auto text-xs" value={selectedViewId} onFocus={() => void refreshViews()} onChange={event => {
+        <SelectField id="todo-saved-quick" className="min-h-8 h-8 w-auto py-1 text-xs" value={selectedViewId} onFocus={() => void refreshViews()} onChange={event => {
           const view = savedViews.find(item => item.id === event.target.value);
           if (view) { onChange(view.filters); setSelectedViewId(view.id); }
-        }}><option value="">보기 선택</option>{savedViews.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
+        }}><option value="">보기 선택</option>{savedViews.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</SelectField>
       </div> : null}
       {filtersActive ? (
         <div className="todo-filter-workspace__active">
@@ -140,13 +141,13 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
             </button>
           </div>
           <div className="todo-filter-workspace__saved" aria-label="저장된 보기">
-            <select className="field h-9 min-h-9 w-full py-1 sm:w-52" aria-label="저장된 보기" value={selectedViewId} onFocus={() => void refreshViews()} onChange={(event) => {
+            <SelectField wrapperClassName="w-full sm:w-52" className="h-9 min-h-9 w-full py-1" aria-label="저장된 보기" value={selectedViewId} onFocus={() => void refreshViews()} onChange={(event) => {
               const view = savedViews.find((item) => item.id === event.target.value);
               if (view) { onChange(view.filters); setSelectedViewId(view.id); }
             }}>
               <option value="">{savedViews.length ? "저장된 보기 불러오기" : "저장된 보기 없음"}</option>
               {savedViews.map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}
-            </select>
+            </SelectField>
             <button type="button" className="icon-btn h-9 w-9" onClick={deleteSelectedView} disabled={!selectedViewId} aria-label="선택한 보기 삭제" title="선택한 보기 삭제"><Trash2 size={14} /></button>
             <form onSubmit={saveView} className="flex min-w-0 flex-1 gap-1.5 sm:ml-auto sm:max-w-sm">
               <input className="field h-9 min-h-9 min-w-0 py-1" value={viewName} onChange={(event) => setViewName(event.target.value)}

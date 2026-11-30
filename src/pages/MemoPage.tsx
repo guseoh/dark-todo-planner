@@ -7,6 +7,7 @@ import { Ellipsis, FolderKanban, Link2, ListPlus, PanelLeft, Pencil, Pin, PinOff
 import { EmptyState } from "../components/common/EmptyState";
 import { PageHeader } from "../components/common/PageHeader";
 import { Button } from "../components/ui/Button";
+import { SelectField } from "../components/ui/SelectField";
 import { MarkdownEditor } from "../components/editor/MarkdownEditor";
 import { MarkdownPreview } from "../components/editor/MarkdownPreview";
 import { EditorFormatToolbar, useEditorWidth } from "../components/editor/EditorFormatToolbar";
@@ -664,12 +665,12 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
             <span>{filteredMemos.length}개</span>
           </div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <select className="field w-auto text-xs" aria-label="메모 정렬" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+            <SelectField className="min-h-8 w-auto py-1 text-xs" aria-label="메모 정렬" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
               <option value="updated">최근 수정순</option><option value="title">제목순</option><option value="created">생성일순</option>
-            </select>
-            <select className="field w-auto max-w-40 text-xs" aria-label="메모 프로젝트 필터" value={filterProject} onChange={(event) => setFilterProject(event.target.value)}>
+            </SelectField>
+            <SelectField className="min-h-8 w-auto max-w-44 py-1 text-xs" aria-label="메모 프로젝트 필터" value={filterProject} onChange={(event) => setFilterProject(event.target.value)}>
               <option value="">모든 프로젝트</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
+            </SelectField>
             <div className="flex items-center gap-1" role="group" aria-label="메모 색상 필터">
               {memoColors.map(({ label, value }) => <button type="button" key={value} title={label} aria-label={`${label} 메모만 보기`}
                 aria-pressed={filterColor === value} className="h-4 w-4 rounded-full aria-pressed:ring-2 aria-pressed:ring-ui-focus"

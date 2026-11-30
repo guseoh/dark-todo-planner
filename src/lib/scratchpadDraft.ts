@@ -4,8 +4,25 @@ export const SCRATCHPAD_DRAFT_KEY = "dark-todo-planner:scratchpad-recovery";
 
 export type ScratchpadDraft = { content: string; savedAt: number };
 
+export function formatScratchpadDateHeading(date: string) {
+  return `${date} (${formatKoreanDate(date, "EEE")})`;
+}
+
 export function formatScratchpadDateDivider(date: string) {
-  return `\n### ${date} (${formatKoreanDate(date, "EEE")})\n\n---\n`;
+  return `\n### ${formatScratchpadDateHeading(date)}\n\n\n---\n`;
+}
+
+export function buildSourceDateDivider(content: string, cursorPos: number, date: string) {
+  const before = content.slice(0, cursorPos);
+  const after = content.slice(cursorPos);
+  const leading = before.length === 0 || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+  const bodyPrefix = `${leading}### ${formatScratchpadDateHeading(date)}\n\n`;
+  const trailing = `${after && !after.startsWith("\n") ? "\n" : ""}`;
+  const insertion = `${bodyPrefix}\n---\n${trailing}`;
+  return {
+    nextContent: `${before}${insertion}${after}`,
+    nextCursor: before.length + bodyPrefix.length,
+  };
 }
 
 export function parseScratchpadDraft(raw: string | null): ScratchpadDraft | null {

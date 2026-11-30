@@ -11,6 +11,7 @@ import type { Todo, TodoBulkAction, TodoFilters, TodoInput, TodoPriority, TodoWo
 import { TodoFilter } from "../components/todo/TodoFilter";
 import { PageHeader } from "../components/common/PageHeader";
 import { GroupedTodoList } from "../components/todo/GroupedTodoList";
+import { SelectField } from "../components/ui/SelectField";
 
 type AllTodosPageProps = {
   initialProjectId?: string;
@@ -232,7 +233,7 @@ export function AllTodosPage({
             <div className="grid gap-2 border-t border-ink-700/50 p-3 md:grid-cols-2 2xl:grid-cols-4">
               <label className="space-y-1 text-xs font-semibold text-ink-400">
                 <span className="inline-flex items-center gap-1.5"><FolderKanban size={13} />프로젝트</span>
-                <div className="flex gap-1.5"><select className="field" value={projectValue} onChange={(event) => setProjectValue(event.target.value)}><option value="">프로젝트 없음</option>{projects.filter((project) => !project.archived).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PROJECT", value: projectValue || null }, "프로젝트")}>적용</button></div>
+                <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={projectValue} onChange={(event) => setProjectValue(event.target.value)}><option value="">프로젝트 없음</option>{projects.filter((project) => !project.archived).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</SelectField><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PROJECT", value: projectValue || null }, "프로젝트")}>적용</button></div>
               </label>
               <label className="space-y-1 text-xs font-semibold text-ink-400">
                 <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />실행일</span>
@@ -240,11 +241,11 @@ export function AllTodosPage({
               </label>
               <label className="space-y-1 text-xs font-semibold text-ink-400">
                 <span className="inline-flex items-center gap-1.5"><Activity size={13} />작업 상태</span>
-                <div className="flex gap-1.5"><select className="field" value={workflowValue} onChange={(event) => setWorkflowValue(event.target.value as TodoWorkflowStatus)}>{(["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const).map((status) => <option key={status} value={status}>{workflowStatusLabels[status]}</option>)}</select><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "WORKFLOW_STATUS", value: workflowValue }, "작업 상태")}>적용</button></div>
+                <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={workflowValue} onChange={(event) => setWorkflowValue(event.target.value as TodoWorkflowStatus)}>{(["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const).map((status) => <option key={status} value={status}>{workflowStatusLabels[status]}</option>)}</SelectField><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "WORKFLOW_STATUS", value: workflowValue }, "작업 상태")}>적용</button></div>
               </label>
               <label className="space-y-1 text-xs font-semibold text-ink-400">
                 <span className="inline-flex items-center gap-1.5"><Flag size={13} />우선순위</span>
-                <div className="flex gap-1.5"><select className="field" value={priorityValue} onChange={(event) => setPriorityValue(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></select><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PRIORITY", value: priorityValue }, "우선순위")}>적용</button></div>
+                <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={priorityValue} onChange={(event) => setPriorityValue(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></SelectField><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PRIORITY", value: priorityValue }, "우선순위")}>적용</button></div>
               </label>
             </div>
           </details>

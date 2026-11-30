@@ -7,6 +7,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, CheckCircle2, CircleDot, ExternalLink, MoreHorizontal, PauseCircle, Pencil, Plus, Save, Target, Trash2, X } from "lucide-react";
 import { ProjectDecisionLog } from "../components/project/ProjectDecisionLog";
 import { PageHeader } from "../components/common/PageHeader";
+import { SelectField } from "../components/ui/SelectField";
 import { ProjectKanban, type ProjectWipLimits } from "../components/project/ProjectKanban";
 import { ProjectGithubPanel } from "../components/project/ProjectGithubPanel";
 import { WorkspaceTabs } from "../components/layout/WorkspaceTabs";
@@ -314,7 +315,7 @@ export function ProjectPage({
       {showCreateProject && !showArchived ? (
         <form className="grid gap-2 border-b border-ui-divider py-4 sm:grid-cols-[minmax(0,1fr)_minmax(140px,0.5fr)_auto] sm:items-end" onSubmit={createProject}>
           <input className="field" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="새 프로젝트 이름" autoFocus />
-          <label className="text-xs text-ui-muted">기본 카테고리<select className="field" value={newCategory} onChange={event => setNewCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+          <label className="text-xs text-ui-muted">기본 카테고리<SelectField wrapperClassName="w-full" value={newCategory} onChange={event => setNewCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</SelectField></label>
           <button className="btn-secondary" type="submit" disabled={!newName.trim()}><Plus size={16} />추가</button>
         </form>
       ) : null}
@@ -341,14 +342,14 @@ export function ProjectPage({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <select aria-label="프로젝트 상태" className="field min-h-10 w-auto py-1.5 text-sm" value={selected.status} onChange={(event) => void onUpdateProject(selected.id, { status: event.target.value as ProjectStatus })} disabled={selected.archived || deletingProject}>
+                <SelectField aria-label="프로젝트 상태" className="min-h-8 h-8 w-auto py-1 text-xs" value={selected.status} onChange={(event) => void onUpdateProject(selected.id, { status: event.target.value as ProjectStatus })} disabled={selected.archived || deletingProject}>
                   <option value="PLANNING">계획</option>
                   <option value="ACTIVE">진행 중</option>
                   <option value="ON_HOLD">일시 중지</option>
                   <option value="DONE">완료</option>
-                </select>
+                </SelectField>
                 <details ref={projectMenuRef} className="project-actions-menu">
-                  <summary className="btn-secondary" aria-label="프로젝트 관리 메뉴" title="프로젝트 관리 메뉴">
+                  <summary className="btn-secondary min-h-8 h-8 px-2.5" aria-label="프로젝트 관리 메뉴" title="프로젝트 관리 메뉴">
                     <MoreHorizontal size={17} aria-hidden="true" />
                   </summary>
                   <div className="project-actions-menu__panel" role="group" aria-label="프로젝트 관리" onClick={(event) => {
@@ -402,12 +403,12 @@ export function ProjectPage({
                   <input className="field mt-1" aria-label="직접 색상 입력" placeholder="자동 색상" value={projectColor} onChange={(event) => setProjectColor(event.target.value)} maxLength={20} />
                 </fieldset>
                 <fieldset className="min-w-0 text-xs font-semibold text-ink-400"><legend>아이콘</legend><IconPicker value={projectIcon} onChange={setProjectIcon} color={getEntityColor({ ...selected, color: projectColor }, projects)} name={projectName} /></fieldset>
-                <label className="text-xs font-semibold text-ink-400">기본 카테고리<select className="field mt-1.5" value={projectCategory} onChange={event => setProjectCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select><span className="mt-1 block text-ui-muted">새 Todo에만 적용됩니다. 기존 작업은 유지합니다.</span></label>
+                <label className="text-xs font-semibold text-ink-400">기본 카테고리<SelectField wrapperClassName="mt-1.5 w-full" value={projectCategory} onChange={event => setProjectCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</SelectField><span className="mt-1 block text-ui-muted">새 Todo에만 적용됩니다. 기존 작업은 유지합니다.</span></label>
                 <label className="text-xs font-semibold text-ink-400">시작일<input className="field mt-1.5" type="date" value={projectStartDate} onChange={(event) => setProjectStartDate(event.target.value)} /></label>
                 <label className="text-xs font-semibold text-ink-400 lg:col-span-2">설명<textarea className="field mt-1.5 min-h-24 resize-y" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} maxLength={1000} placeholder="프로젝트의 목표와 범위를 짧게 기록하세요." /></label>
                 <div className="flex justify-end gap-2 lg:col-span-2">
                   <button type="button" className="btn-secondary" onClick={() => setEditingProject(false)}><X size={15} />취소</button>
-                  <button type="submit" className="btn-secondary" disabled={!projectName.trim()}><Save size={15} />저장</button>
+                  <button type="submit" className="btn-primary" disabled={!projectName.trim()}><Save size={15} />저장</button>
                 </div>
               </form>
             ) : null}

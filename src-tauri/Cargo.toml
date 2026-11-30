@@ -1,6 +1,6 @@
 [package]
 name = "tern"
-version = "0.5.6"
+version = "0.5.7"
 description = "Tern Windows desktop planner"
 authors = ["guseoh"]
 edition = "2021"

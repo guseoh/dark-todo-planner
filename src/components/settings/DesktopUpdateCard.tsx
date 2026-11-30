@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { desktopUpdater, updateErrorMessage, useDesktopUpdateSnapshot } from "../../lib/desktopUpdater";
 import { DesktopUpdateDetails } from "./DesktopUpdateDetails";
+import { SelectField } from "../ui/SelectField";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -72,7 +73,7 @@ export function DesktopUpdateCard() {
         </div>
       </div>
       {closeBehavior ? <label className="mt-4 block max-w-xs text-sm text-ui-secondary">창 닫기 동작
-        <select className="field mt-1" value={closeBehavior} disabled={savingCloseBehavior} onChange={async (event) => {
+        <SelectField wrapperClassName="mt-1 w-full" value={closeBehavior} disabled={savingCloseBehavior} onChange={async (event) => {
           const value = event.target.value as "tray" | "quit";
           setSavingCloseBehavior(true);
           setError("");
@@ -82,7 +83,7 @@ export function DesktopUpdateCard() {
         }}>
           <option value="tray">트레이로 최소화</option>
           <option value="quit">앱 종료</option>
-        </select>
+        </SelectField>
       </label> : null}
       {error ? <p className="mt-3 text-sm text-ui-secondary" role="status">{error}</p> : null}
     </section>

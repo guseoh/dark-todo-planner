@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import type { Category } from "../../types/category";
 import type { Project } from "../../types/project";
 import type { Todo, TodoInput } from "../../types/todo";
@@ -142,12 +143,14 @@ export function CategoryTodoGroup({
             )}
 
             {hiddenTodoCount ? (
-              <button type="button" className="flex min-h-8 w-full items-center justify-center rounded-md border border-ink-700/70 bg-ink-950/40 px-3 text-xs font-semibold text-ink-400 transition hover:border-accent-500/55 hover:bg-ink-900 hover:text-ink-100" onClick={() => setShowAllTodos(true)}>
-                +{hiddenTodoCount}개 더보기
+              <button type="button" className="list-fold-toggle" aria-expanded={false} onClick={() => setShowAllTodos(true)}>
+                <span>+{hiddenTodoCount}개 더보기</span>
+                <ChevronDown size={14} aria-hidden="true" />
               </button>
             ) : showAllTodos && group.todos.length > 5 && !selectionMode ? (
-              <button type="button" className="flex min-h-8 w-full items-center justify-center rounded-md border border-ink-700/70 bg-ink-950/40 px-3 text-xs font-semibold text-ink-400 transition hover:border-accent-500/55 hover:bg-ink-900 hover:text-ink-100" onClick={() => setShowAllTodos(false)}>
-                접기
+              <button type="button" className="list-fold-toggle" aria-expanded={true} onClick={() => setShowAllTodos(false)}>
+                <span>접기</span>
+                <ChevronDown size={14} className="rotate-180 transition-transform" aria-hidden="true" />
               </button>
             ) : null}
 

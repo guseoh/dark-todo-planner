@@ -1,4 +1,5 @@
-import { Archive, CalendarDays, CheckCircle2, ExternalLink, FileText, MoreHorizontal, Pencil, RotateCcw, SquarePen, Tag, TextCursorInput, Trash2 } from "lucide-react";
+import { Archive, CalendarDays, CheckCircle2, ExternalLink, FileText, MoreHorizontal, Pencil, RotateCcw, SquarePen, Tag, Trash2 } from "lucide-react";
+import { SelectField } from "../ui/SelectField";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatKoreanDate, getDdayLabel, getDaysPast, todayKey } from "../../lib/date";
 import { isDueSoon, isOverdueByDeadline } from "../../lib/todo";
@@ -162,7 +163,7 @@ export function TodoRow({
           </div> : null}
         </button>
 
-        {!selectionMode && !todo.archived && actions?.updateTodo ? <button type="button" className="icon-btn h-8 w-8 text-ui-muted" title="제목·우선순위 빠른 수정" aria-label={`${todo.title} 인라인 수정`} onClick={beginInline}><TextCursorInput size={13} /></button> : null}
+        {!selectionMode && !todo.archived && actions?.updateTodo ? <button type="button" className="icon-btn h-8 w-8 text-ui-muted" title="제목·우선순위 빠른 수정" aria-label={`${todo.title} 인라인 수정`} onClick={beginInline}><Pencil size={13} /></button> : null}
         {!selectionMode && variant === "today" ? (
           <>
           <TimerToggleButton todo={todo} />
@@ -195,11 +196,12 @@ export function TodoRow({
         ) : null}
       </div>
       {inlineEdit && !selectionMode ? <form className="ml-10 mt-2 flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void saveInline(); }} onKeyDown={event => { if (event.key === "Escape" && !inlineBusy && !event.nativeEvent.isComposing) { event.stopPropagation(); finishInline(); } if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }}>
-        <input className="field min-h-8 min-w-32 flex-1 text-xs" aria-label="제목 빠른 수정" value={inlineTitle} onChange={event => setInlineTitle(event.target.value)} autoFocus maxLength={200} disabled={inlineBusy} />
-        <select className="field min-h-8 w-auto text-xs" aria-label="우선순위 빠른 수정" value={inlinePriority} onChange={event => setInlinePriority(event.target.value as Todo["priority"])} disabled={inlineBusy}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></select>
-        <select className="field min-h-8 w-auto text-xs" aria-label="카테고리 빠른 수정" value={inlineCategory} onChange={event => setInlineCategory(event.target.value)} disabled={inlineBusy}><option value="">미분류</option>{actions?.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        <select className="field min-h-8 w-auto text-xs" aria-label="프로젝트 빠른 수정" value={inlineProject} onChange={event => setInlineProject(event.target.value)} disabled={inlineBusy || Boolean(todo.parentTodoId)}><option value="">미지정</option>{actions?.projects.filter(item => !item.archived || item.id === todo.projectId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        <button type="submit" className="btn-secondary text-xs" disabled={inlineBusy || !inlineTitle.trim()}>저장</button><button type="button" className="btn-secondary text-xs" disabled={inlineBusy} onClick={finishInline}>취소</button>
+        <input className="field h-8 min-h-8 min-w-32 flex-1 text-xs" aria-label="제목 빠른 수정" value={inlineTitle} onChange={event => setInlineTitle(event.target.value)} autoFocus maxLength={200} disabled={inlineBusy} />
+        <SelectField className="h-8 min-h-8 w-auto text-xs" aria-label="우선순위 빠른 수정" value={inlinePriority} onChange={event => setInlinePriority(event.target.value as Todo["priority"])} disabled={inlineBusy}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></SelectField>
+        <SelectField className="h-8 min-h-8 w-auto text-xs" aria-label="카테고리 빠른 수정" value={inlineCategory} onChange={event => setInlineCategory(event.target.value)} disabled={inlineBusy}><option value="">미분류</option>{actions?.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>
+        <SelectField className="h-8 min-h-8 w-auto text-xs" aria-label="프로젝트 빠른 수정" value={inlineProject} onChange={event => setInlineProject(event.target.value)} disabled={inlineBusy || Boolean(todo.parentTodoId)}><option value="">미지정</option>{actions?.projects.filter(item => !item.archived || item.id === todo.projectId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>
+        <button type="submit" className="btn-primary ui-button--sm" disabled={inlineBusy || !inlineTitle.trim()}>저장</button>
+        <button type="button" className="btn-secondary ui-button--sm" disabled={inlineBusy} onClick={finishInline}>취소</button>
         {inlineError ? <span role="alert" className="w-full text-xs text-danger">{inlineError}</span> : null}
       </form> : null}
     </article>
