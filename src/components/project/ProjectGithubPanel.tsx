@@ -142,14 +142,19 @@ type PullDetails = {
 function PullRequestDetails({ repo, item, onClose }: { repo: string; item: Item; onClose: () => void }) {
   const [data, setData] = useState<PullDetails | null>(null);
   const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const path = repo.split("/").map(encodeURIComponent).join("/");
-    void api<PullDetails>(`/api/github/repositories/${path}/pulls/${item.number}/details`, { signal: controller.signal })
+    setLoading(true);
+    setError("");
+    void api<PullDetails>(`/api/github/repositories/${path}/pulls/${item.number}/details${refresh ? "?refresh=1" : ""}`, { signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) setData(value); })
-      .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "조회 실패"); });
+      .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "조회 실패"); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [repo, item.number]);
+  }, [repo, item.number, refresh]);
   return <Modal title={`PR #${item.number} · 리뷰 및 CI`} description={item.title} onClose={onClose}>
     {error ? <p role="alert" className="text-xs text-danger">{error}</p> : !data ? <p role="status" className="text-sm text-ui-muted">GitHub 상세 조회 중…</p> : <div className="space-y-4">
       <p className="text-xs text-ui-muted">HEAD {data.headSha.slice(0, 7)} · {data.mergeable === null ? "병합 가능 여부 미확인" : data.mergeable ? "충돌 없음" : "병합 가능 여부 확인 필요"} · 브랜치 보호 규칙은 별도 확인</p>
@@ -162,6 +167,9 @@ function PullRequestDetails({ repo, item, onClose }: { repo: string; item: Item;
       {data.truncated ? <p className="text-xs text-warning">일부 데이터만 조회되었습니다. 전체 판정은 GitHub 원본에서 확인하세요.</p> : null}
       <p className="text-xs text-ui-muted">조회 결과는 병합 승인 여부가 아니며 자동 병합·승인을 수행하지 않습니다.</p>
     </div>}
-    <div className="mt-4 flex justify-end"><GithubLink url={item.url} label="GitHub에서 열기" /></div>
+    <div className="mt-4 flex justify-end gap-2">
+      <button type="button" className="btn-secondary text-xs" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>새로고침</button>
+      <GithubLink url={item.url} label="GitHub에서 열기" />
+    </div>
   </Modal>;
 }

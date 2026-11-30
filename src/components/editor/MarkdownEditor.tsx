@@ -1,6 +1,7 @@
-import { TextareaHTMLAttributes, useLayoutEffect, useRef } from "react";
+import { TextareaHTMLAttributes, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { Bold, CheckSquare, Code2, Italic, Link, List, ListOrdered, Quote, Strikethrough } from "lucide-react";
 import { SmartTextarea } from "./SmartTextarea";
+import type { RichAction } from "./RichMarkdownEditor";
 
 type MarkdownEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
   value: string;
@@ -8,6 +9,7 @@ type MarkdownEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "va
   label?: string;
   textareaClassName?: string;
   positionKey?: string;
+  formatRef?: Ref<{ action: (action: RichAction) => void }>;
 };
 
 type ToolbarAction =
@@ -19,6 +21,10 @@ type ToolbarAction =
   | "check"
   | "quote"
   | "code"
+  | "codeBlock"
+  | "hr"
+  | "h1"
+  | "h2"
   | "link";
 
 const actions: Array<{ id: ToolbarAction; label: string; icon: typeof Bold }> = [
@@ -34,6 +40,8 @@ const actions: Array<{ id: ToolbarAction; label: string; icon: typeof Bold }> = 
 ];
 
 const linePrefix: Partial<Record<ToolbarAction, string>> = {
+  h1: "# ",
+  h2: "## ",
   bullet: "- ",
   number: "1. ",
   check: "- [ ] ",
@@ -45,12 +53,14 @@ const wrapSelection = (action: ToolbarAction, selected: string) => {
   if (action === "italic") return `_${selected || "기울임"}_`;
   if (action === "strike") return `~~${selected || "취소선"}~~`;
   if (action === "code") return `\`${selected || "code"}\``;
+  if (action === "codeBlock") return `\n\`\`\`\n${selected}\n\`\`\`\n`;
+  if (action === "hr") return "\n---\n";
   if (action === "link") return `[${selected || "링크 텍스트"}](https://)`;
   return selected;
 };
 
 const rawPositions = new Map<string, { value: string; start: number; end: number; scroll: number }>();
-export function MarkdownEditor({ value, onChange, label, className = "", textareaClassName = "", positionKey, ...props }: MarkdownEditorProps) {
+export function MarkdownEditor({ value, onChange, label, className = "", textareaClassName = "", positionKey, formatRef, ...props }: MarkdownEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => {
     const node = textareaRef.current;
@@ -82,12 +92,15 @@ export function MarkdownEditor({ value, onChange, label, className = "", textare
       textarea.setSelectionRange(start + nextText.length, start + nextText.length);
     });
   };
+  useImperativeHandle(formatRef, () => ({
+    action: (action) => applyAction(action === "ordered" ? "number" : action === "task" ? "check" : action),
+  }));
 
   return (
     <div className={className}>
       {label ? <p className="mb-1 text-xs font-semibold text-ink-400">{label}</p> : null}
       <div className="rounded-lg border border-ink-700 bg-ink-950/55 focus-within:border-accent-500 focus-within:ring-2 focus-within:ring-accent-500/25">
-        <div className="flex flex-wrap gap-1 border-b border-ink-800 px-2 py-1.5">
+        {!formatRef ? <div className="flex flex-wrap gap-1 border-b border-ink-800 px-2 py-1.5">
           {actions.map((action) => {
             const Icon = action.icon;
             return (
@@ -103,7 +116,7 @@ export function MarkdownEditor({ value, onChange, label, className = "", textare
               </button>
             );
           })}
-        </div>
+        </div> : null}
         <SmartTextarea
           ref={textareaRef}
           className={`min-h-20 w-full resize-y rounded-b-lg bg-transparent px-3 py-2 text-sm leading-6 text-ink-100 outline-none placeholder:text-ink-500 ${textareaClassName}`}

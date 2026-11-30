@@ -64,6 +64,13 @@ try {
   const repeated = expectStatus(await request(`/api/offline/todos/${id}`, "PUT", input), 200, "Duplicate UUID create replay");
   assert.equal(repeated.todo.id, id);
 
+  const memoCreateId = randomUUID();
+  expectStatus(await request("/api/memos", "POST", { createId: memoCreateId, content: "Recovered draft" }), 201, "Create Memo with stable draft ID");
+  const memoReplay = expectStatus(await request("/api/memos", "POST", { createId: memoCreateId, content: "Stale replay" }), 200, "Replay Memo creation");
+  assert.equal(memoReplay.memo.id, memoCreateId);
+  assert.equal(memoReplay.memo.content, "Recovered draft");
+  expectStatus(await request(`/api/memos/${memoCreateId}`, "DELETE"), 200, "Remove replay test Memo");
+
   const defaultCategory = expectStatus(await request("/api/categories", "POST", { name: "Phase 2 category" }), 201, "Create default category").category;
   const explicitCategory = expectStatus(await request("/api/categories", "POST", { name: "Phase 2 override" }), 201, "Create override category").category;
   expectStatus(await request("/api/projects", "POST", { name: "Invalid default", defaultCategoryId: randomUUID() }), 400, "Reject invalid project default");
@@ -77,11 +84,13 @@ try {
   assert.equal(offlineInherited.categoryId, defaultCategory.id);
   const overridden = expectStatus(await request("/api/todos", "POST", { ...input, title: "Explicit category", projectId: entityProject.id, categoryId: explicitCategory.id }), 201, "Explicit category wins").todo;
   assert.equal(overridden.categoryId, explicitCategory.id);
-  const routineList = expectStatus(await request("/api/routines", "POST", { name: "Integrated QA routine", items: [
-    { title: "Routine inherited default", projectId: entityProject.id },
+  const routineList = expectStatus(await request("/api/routines", "POST", { name: "Integrated QA routine", autoRunDays: [1, 3, 5], items: [
+    { title: "Routine inherited default", projectId: entityProject.id, estimateMinutes: 25 },
     { title: "Routine explicit category", projectId: entityProject.id, categoryId: explicitCategory.id },
   ] }), 201, "Create routine with category overrides").routines;
   const routineId = routineList.find(routine => routine.name === "Integrated QA routine").id;
+  assert.deepEqual(routineList.find(routine => routine.id === routineId).autoRunDays, [1, 3, 5]);
+  assert.equal(routineList.find(routine => routine.id === routineId).items[0].estimateMinutes, 25);
   expectStatus(await request("/api/routines/" + routineId + "/run", "POST", { targetDate: today }), 201, "Run routine with project category");
   expectStatus(await request("/api/routines/" + routineId + "/run", "POST", { targetDate: today }), 409, "Reject duplicate routine run");
   const routineTodos = expectStatus(await request("/api/todos?projectId=" + entityProject.id + "&limit=100"), 200, "Read routine Todos").todos;
@@ -134,14 +143,47 @@ try {
   const restored = expectStatus(await request(`/api/trash/todos/${moved.trashId}/restore`, "POST"), 200, "Restore Todo");
   assert.equal(restored.todoId, id);
   assert.equal(expectStatus(await request(`/api/todos/${id}`), 200, "Restored Todo").todo.title, update.title);
+  const reminderAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  expectStatus(await request(`/api/todos/${inherited.id}/reminder`, "PUT", { remindAt: reminderAt }), 200, "Schedule a future reminder before backup");
   // Only the disposable local D1 can execute a valid destructive restore test.
   const validExport = expectStatus(await request("/api/backup/export"), 200, "Export local pre-restore snapshot");
+  const { todoReminders, ...legacyExport } = validExport;
+  assert.equal(todoReminders.find(reminder => reminder.todoId === inherited.id)?.remindAt, reminderAt);
+  expectStatus(await request("/api/backup/import", "POST", legacyExport), 409, "Reject a legacy restore that would erase reminders");
   const imported = expectStatus(await request("/api/backup/import", "POST", validExport), 200, "Restore locally exported backup");
   assert.equal(imported.ok, true);
   const restoredAfterImport = expectStatus(await request(`/api/todos/${id}`), 200, "Verify real local JSON round trip").todo;
   assert.equal(restoredAfterImport.title, update.title);
   assert.equal(restoredAfterImport.referenceUrl, update.referenceUrl);
   const restoredEntities = expectStatus(await request("/api/backup/export"), 200, "Verify Phase 2 backup round trip");
+  assert.deepEqual(restoredEntities.todoReminders, todoReminders);
+  const additionalTodos = Array.from({ length: 101 }, (_, index) => ({
+    ...input, id: randomUUID(), title: `Backup batch ${index}`, referenceUrl: "https://example.com/backup",
+  }));
+  expectStatus(await request("/api/backup/import", "POST", {
+    ...restoredEntities, todos: [...restoredEntities.todos, ...additionalTodos],
+  }), 200, "Restore over 100 Todos and preserve reminders in one D1 transaction");
+  const largeRestore = expectStatus(await request("/api/backup/export"), 200, "Read back the large restore");
+  assert.equal(largeRestore.todos.find(todo => todo.id === additionalTodos.at(-1).id)?.referenceUrl, "https://example.com/backup");
+  assert.deepEqual(largeRestore.todoReminders, todoReminders);
+  const largeBootstrap = expectStatus(await request("/api/bootstrap?date=" + today), 200, "Bootstrap more than one Todo page").data;
+  assert.ok(largeBootstrap["/api/todos?archived=all&limit=100"].todos.some(todo => todo.id === additionalTodos.at(-1).id));
+  const bulkTrash = expectStatus(await request("/api/todos/bulk-trash", "POST", { ids: additionalTodos.slice(0, 50).map(todo => todo.id) }), 200, "Batch trash 50 Todos");
+  assert.equal(bulkTrash.trashed, 50);
+  expectStatus(await request("/api/backup/import", "POST", restoredEntities), 200, "Return the isolated database to the smoke fixture");
+  const savedTemplate = { id: randomUUID(), title: "Synced template", memo: "", priority: "MEDIUM" };
+  const templateWrite = expectStatus(await request(`/api/task-templates/${savedTemplate.id}`, "PUT", savedTemplate), 200, "Sync a todo template");
+  assert.ok(templateWrite.items.some(item => item.id === savedTemplate.id));
+  expectStatus(await request(`/api/task-templates/${savedTemplate.id}`, "DELETE"), 200, "Remove the synced todo template");
+
+  const calendar = expectStatus(await request("/api/calendar/feed", "POST", { includeTimeEntries: false }), 201, "Create a private calendar link");
+  const calendarPath = new URL(calendar.url).pathname;
+  const icsFeed = await fetch(url(calendarPath), { signal: AbortSignal.timeout(10000) });
+  assert.equal(icsFeed.status, 200);
+  assert.match(await icsFeed.text(), /^BEGIN:VCALENDAR/);
+  expectStatus(await request("/api/calendar/feed", "DELETE"), 200, "Revoke the private calendar link");
+  const revokedFeed = await fetch(url(calendarPath), { signal: AbortSignal.timeout(10000) });
+  assert.equal(revokedFeed.status, 404);
   assert.equal(restoredEntities.plannerSettings[0].reminderSendMinute, 1205);
   assert.equal(Boolean(restoredEntities.plannerSettings[0].reminderSendEmpty), true);
   assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.defaultCategoryId, defaultCategory.id);

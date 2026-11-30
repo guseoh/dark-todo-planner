@@ -1,14 +1,17 @@
 import { getEntityColor } from "../../lib/entityColor";
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Clock, Plus, X } from "lucide-react";
 import { InlineTodoAdd } from "../todo/InlineTodoAdd";
 import type { Category } from "../../types/category";
+import type { Project } from "../../types/project";
 import type { Todo, TodoInput } from "../../types/todo";
 import type { CalendarEvent } from "../../lib/calendarEvents";
 import { formatKoreanDate } from "../../lib/date";
 import { IconRenderer } from "../common/IconRenderer";
 import { TodoRow } from "../todo/TodoRow";
 import { TodoEditModal } from "../todo/TodoEditModal";
+import { DayTimeline } from "../timer/DayTimeline";
+import { Modal } from "../common/Modal";
 
 type MonthlySidePanelProps = {
   selectedDate: string;
@@ -16,6 +19,8 @@ type MonthlySidePanelProps = {
   selectedTodos: Todo[];
   selectedEvents: CalendarEvent[];
   categories: Category[];
+  projects: Project[];
+  todos: Todo[];
   quickAdd: boolean;
   onCancelQuickAdd: () => void;
   onStartQuickAdd: () => void;
@@ -69,6 +74,8 @@ export function MonthlySidePanel({
   selectedTodos,
   selectedEvents,
   categories,
+  projects,
+  todos,
   quickAdd,
   onCancelQuickAdd,
   onStartQuickAdd,
@@ -84,6 +91,7 @@ export function MonthlySidePanel({
   onDeleteCategory,
 }: MonthlySidePanelProps) {
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
+  const [showTimeline, setShowTimeline] = useState(false);
   const relatedEvents = selectedEvents.filter((event) => event.kind !== "todo");
   const completedCount = selectedTodos.filter((todo) => todo.completed).length;
   const categoryIds = new Set(categories.map((category) => category.id));
@@ -110,6 +118,7 @@ export function MonthlySidePanel({
           <button type="button" className="icon-btn h-9 w-9 shrink-0" onClick={onClose} aria-label="날짜 상세 닫기"><X size={16} /></button>
         </div>
         <div className="min-h-0 space-y-4 xl:overflow-y-auto xl:overscroll-contain xl:pr-1">
+          <button type="button" className="btn-secondary text-xs" onClick={() => setShowTimeline(true)}><Clock size={15} />하루 타임라인</button>
           {relatedEvents.length ? (
             <section aria-label="마감 및 프로젝트 일정" className="space-y-2">
               <h4 className="text-xs font-semibold text-ink-300">마감·프로젝트 일정</h4>
@@ -172,14 +181,14 @@ export function MonthlySidePanel({
                     </div>
                   );
                 })}
-                <details className="calendar-date-move border-t border-ui-divider pt-2">
+                {completedCount < selectedTodos.length ? <details className="calendar-date-move border-t border-ui-divider pt-2">
                   <summary className="cursor-pointer py-2 text-xs text-ui-secondary hover:text-ui-text">날짜 빠르게 변경</summary>
                   <div className="mt-1 space-y-1">
                     {selectedTodos.filter((todo) => !todo.completed).map((todo) => (
                       <CalendarDateMoveRow key={todo.id} todo={todo} busy={movingTodoId !== null} onMove={onMoveTodo} />
                     ))}
                   </div>
-                </details>
+                </details> : null}
               </>
             ) : (
               <p className="border-t border-ui-divider py-5 text-sm text-ui-muted">이 날짜에 예정된 할 일이 없습니다.</p>
@@ -187,7 +196,10 @@ export function MonthlySidePanel({
           </section>
         </div>
       </section>
-      <TodoEditModal todo={editingTodo} categories={categories} onClose={() => setEditingTodo(null)} onSave={onUpdate} />
+      <TodoEditModal todo={editingTodo} categories={categories} projects={projects} onClose={() => setEditingTodo(null)} onSave={onUpdate} />
+      {showTimeline ? <Modal title={`${formatKoreanDate(selectedDate)} 하루 타임라인`} closeOnBackdrop size="lg" onClose={() => setShowTimeline(false)}>
+        <DayTimeline date={selectedDate} categories={categories} todos={todos} />
+      </Modal> : null}
     </aside>
   );
 }

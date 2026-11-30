@@ -7,7 +7,6 @@ export type GithubActivity = {
   fetchedAt: string;
 };
 
-const LOGIN = "guseoh";
 const MAX_HTML_CHARS = 1_000_000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const isDate = (value: string) => {
@@ -25,7 +24,7 @@ const attribute = (tag: string, name: string) => {
 };
 
 /** Unofficial public calendar HTML: never present partial counts as exact totals. */
-export function parseGithubPublicCalendar(html: string, now = new Date()): GithubActivity {
+export function parseGithubPublicCalendar(html: string, now = new Date(), username = ""): GithubActivity {
   if (html.length > MAX_HTML_CHARS) throw new Error("GitHub response was unusually large");
   const tooltips = new Map<string, number>();
   const tooltipRegex = /<tool-tip\b([^>]*)>([\s\S]*?)<\/tool-tip>/gi;
@@ -54,10 +53,10 @@ export function parseGithubPublicCalendar(html: string, now = new Date()): Githu
   if (days.length < 200) throw new Error("GitHub contribution calendar was not available");
   const complete = days.every((day) => day.count !== null);
   const total = complete ? days.reduce((sum, day) => sum + (day.count || 0), 0) : null;
-  return { username: LOGIN, source: "github-public", days, total, fetchedAt: now.toISOString() };
+  return { username, source: "github-public", days, total, fetchedAt: now.toISOString() };
 }
 
-export function parseGithubGraphqlCalendar(payload: unknown, now = new Date()): GithubActivity {
+export function parseGithubGraphqlCalendar(payload: unknown, now = new Date(), username = ""): GithubActivity {
   const root = payload as { data?: { user?: { contributionsCollection?: {
     contributionCalendar?: { weeks?: Array<{ contributionDays?: Array<{
       date?: string; contributionCount?: number; contributionLevel?: string;
@@ -75,29 +74,30 @@ export function parseGithubGraphqlCalendar(payload: unknown, now = new Date()): 
   }))).filter((d) => isDate(d.date) && d.level >= 0 && Number.isSafeInteger(d.count) && d.count >= 0);
   if (days.length < 200) throw new Error("GitHub GraphQL calendar had too few days");
   days.sort((a, b) => a.date.localeCompare(b.date));
-  return { username: LOGIN, source: "github-graphql", days,
+  return { username, source: "github-graphql", days,
     total: days.reduce((sum, day) => sum + day.count, 0), fetchedAt: now.toISOString() };
 }
 
 /** A slow or silent GitHub must not leave the Today widget loading forever. */
 const UPSTREAM_TIMEOUT_MS = 8000;
 
-export async function fetchGithubActivity(githubToken?: string, now = new Date()): Promise<GithubActivity> {
+export async function fetchGithubActivity(username: string, githubToken?: string, now = new Date()): Promise<GithubActivity> {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(username)) throw new Error("GitHub activity username is not configured");
   if (githubToken) {
     try {
       const response = await fetch("https://api.github.com/graphql", {
         method: "POST", signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         headers: { Authorization: "Bearer " + githubToken, "Content-Type": "application/json",
           "User-Agent": "dark-todo-planner-activity" },
-        body: JSON.stringify({ query: "query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount contributionLevel } } } } } }", variables: { login: LOGIN } }),
+        body: JSON.stringify({ query: "query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount contributionLevel } } } } } }", variables: { login: username } }),
       });
-      if (response.ok) return parseGithubGraphqlCalendar(await response.json(), now);
+      if (response.ok) return parseGithubGraphqlCalendar(await response.json(), now, username);
     } catch { /* Public GitHub calendar remains the fallback. */ }
   }
-  const response = await fetch("https://github.com/users/" + LOGIN + "/contributions", {
+  const response = await fetch("https://github.com/users/" + encodeURIComponent(username) + "/contributions", {
     headers: { Accept: "text/html", "User-Agent": "dark-todo-planner-activity/1.0" },
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("GitHub public contributions responded " + response.status);
-  return parseGithubPublicCalendar(await response.text(), now);
+  return parseGithubPublicCalendar(await response.text(), now, username);
 }

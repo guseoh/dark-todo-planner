@@ -32,6 +32,8 @@ const createEntrySchema = entryTimesSchema.extend({
 const updateEntrySchema = entryTimesSchema.extend({
   title: z.string().trim().min(1).max(200).optional(),
   categoryId: z.string().min(1).nullable().optional(),
+  todoId: z.string().min(1).nullable().optional(),
+  projectId: z.string().min(1).nullable().optional(),
 });
 
 type ActiveRow = { todo_id: string | null; todo_title: string; category_id: string | null; category_name: string | null; project_id: string | null; started_at: string };
@@ -91,11 +93,14 @@ const resolveTarget = async (db: D1Database, userId: string, input: z.infer<type
 const sameTarget = (active: ActiveRow, target: Target) =>
   active.todo_id === target.todoId && active.project_id === target.projectId && (target.todoId !== null || active.category_id === target.categoryId);
 
-const insertSegments = (db: D1Database, userId: string, meta: Meta, segments: SessionSegment[], createdAt: string) => {
+const insertSegments = (db: D1Database, userId: string, meta: Meta, segments: SessionSegment[], createdAt: string, expectedActive?: string) => {
   const ids = segments.map(() => newId());
   const statements = segments.map((segment, index) => db.prepare(
-    "INSERT INTO focus_sessions (id, user_id, todo_id, todo_title, mode, duration_minutes, planner_date, started_at, ended_at, completed, category_id, category_name, project_id, created_at) VALUES (?, ?, ?, ?, 'FOCUS', ?, ?, ?, ?, 1, ?, ?, ?, ?)",
-  ).bind(ids[index], userId, meta.todoId, meta.title, segment.durationMinutes, segment.plannerDate, segment.startedAt, segment.endedAt, meta.categoryId, meta.categoryName, meta.projectId, createdAt));
+    `INSERT INTO focus_sessions (id, user_id, todo_id, todo_title, mode, duration_minutes, planner_date, started_at, ended_at, completed, category_id, category_name, project_id, created_at)
+     SELECT ?, ?, ?, ?, 'FOCUS', ?, ?, ?, ?, 1, ?, ?, ?, ?
+     WHERE ? IS NULL OR EXISTS (SELECT 1 FROM active_timers WHERE user_id = ? AND started_at = ?)`,
+  ).bind(ids[index], userId, meta.todoId, meta.title, segment.durationMinutes, segment.plannerDate, segment.startedAt, segment.endedAt,
+    meta.categoryId, meta.categoryName, meta.projectId, createdAt, expectedActive ?? null, userId, expectedActive ?? null));
   return { ids, statements };
 };
 
@@ -123,20 +128,23 @@ timeTrackingRoutes.post("/timer/start", async (c) => {
   const active = await getActive(db, userId);
   if (active && sameTarget(active, target)) return c.json({ activeTimer: serializeActive(active), serverNow: nowIso(), stopped: [] });
 
-  const nowMs = Date.now(); const now = new Date(nowMs).toISOString();
+  const nowMs = Math.max(Date.now(), active ? Date.parse(active.started_at) + 1 : 0); const now = new Date(nowMs).toISOString();
   const statements: D1PreparedStatement[] = [];
   let stoppedIds: string[] = [];
   if (active) {
     // Switching tasks finishes the previous timer instead of running two at once.
     const finished = finalizeRange(Date.parse(active.started_at), nowMs);
-    const inserted = insertSegments(db, userId, activeMeta(active), finished.segments, now);
+    const inserted = insertSegments(db, userId, activeMeta(active), finished.segments, now, active.started_at);
     statements.push(...inserted.statements);
     stoppedIds = inserted.ids;
   }
-  statements.push(db.prepare(
-    "INSERT INTO active_timers (user_id, todo_id, todo_title, category_id, category_name, project_id, started_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET todo_id = excluded.todo_id, todo_title = excluded.todo_title, category_id = excluded.category_id, category_name = excluded.category_name, project_id = excluded.project_id, started_at = excluded.started_at",
-  ).bind(userId, target.todoId, target.title, target.categoryId, target.categoryName, target.projectId, now));
-  await db.batch(statements);
+  statements.push(active
+    ? db.prepare(`UPDATE active_timers SET todo_id = ?, todo_title = ?, category_id = ?, category_name = ?, project_id = ?, started_at = ?
+      WHERE user_id = ? AND started_at = ?`).bind(target.todoId, target.title, target.categoryId, target.categoryName, target.projectId, now, userId, active.started_at)
+    : db.prepare(`INSERT INTO active_timers (todo_id, todo_title, category_id, category_name, project_id, started_at, user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING`).bind(target.todoId, target.title, target.categoryId, target.categoryName, target.projectId, now, userId));
+  const written = await db.batch(statements);
+  if (written[written.length - 1].meta.changes !== 1) return c.json({ message: "다른 창에서 타이머가 변경됐습니다. 다시 확인해 주세요." }, 409);
   return c.json({
     activeTimer: serializeActive({ todo_id: target.todoId, todo_title: target.title, category_id: target.categoryId, category_name: target.categoryName, project_id: target.projectId, started_at: now }),
     serverNow: now, switchedFrom: active ? serializeActive(active) : undefined,
@@ -150,17 +158,23 @@ timeTrackingRoutes.post("/timer/stop", async (c) => {
   if (!active) return c.json({ activeTimer: null, timeEntries: [], serverNow: nowIso() });
   const nowMs = Date.now(); const now = new Date(nowMs).toISOString();
   const finished = finalizeRange(Date.parse(active.started_at), nowMs);
-  const inserted = insertSegments(db, userId, activeMeta(active), finished.segments, now);
-  await db.batch([...inserted.statements, db.prepare("DELETE FROM active_timers WHERE user_id = ?").bind(userId)]);
+  const inserted = insertSegments(db, userId, activeMeta(active), finished.segments, now, active.started_at);
+  const written = await db.batch([...inserted.statements, db.prepare("DELETE FROM active_timers WHERE user_id = ? AND started_at = ?").bind(userId, active.started_at)]);
+  if (written[written.length - 1].meta.changes !== 1) return c.json({ message: "다른 창에서 타이머가 변경됐습니다. 다시 확인해 주세요." }, 409);
   return c.json({ activeTimer: null, timeEntries: await loadEntries(db, userId, inserted.ids), capped: finished.capped, discarded: finished.discarded, serverNow: now });
 });
 
 timeTrackingRoutes.get("/time-entries", async (c) => {
   const { from, to } = rangeSchema.parse({ from: c.req.query("from"), to: c.req.query("to") });
+  const { limit, cursor } = z.object({
+    limit: z.coerce.number().int().min(1).max(2000).default(2000),
+    cursor: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  }).parse({ limit: c.req.query("limit"), cursor: c.req.query("cursor") });
   const { results } = await c.env.DB.prepare(
-    "SELECT id, todo_id, todo_title, category_id, category_name, project_id, planner_date, started_at, ended_at, duration_minutes FROM focus_sessions WHERE user_id = ? AND mode = 'FOCUS' AND planner_date >= ? AND planner_date <= ? ORDER BY started_at LIMIT 2000",
-  ).bind(c.get("userId"), from, to).all<EntryRow>();
-  return c.json({ timeEntries: results.map(serializeEntry) });
+    "SELECT id, todo_id, todo_title, category_id, category_name, project_id, planner_date, started_at, ended_at, duration_minutes FROM focus_sessions WHERE user_id = ? AND mode = 'FOCUS' AND planner_date >= ? AND planner_date <= ? ORDER BY started_at, id LIMIT ? OFFSET ?",
+  ).bind(c.get("userId"), from, to, limit + 1, cursor).all<EntryRow>();
+  const truncated = results.length > limit;
+  return c.json({ timeEntries: results.slice(0, limit).map(serializeEntry), truncated, nextCursor: truncated ? String(cursor + limit) : undefined });
 });
 
 const validateTimes = (startedAt: string, endedAt: string) => {
@@ -206,13 +220,28 @@ timeTrackingRoutes.post("/time-entries", async (c) => {
 timeTrackingRoutes.put("/time-entries/:id", async (c) => {
   const input = updateEntrySchema.parse(await c.req.json());
   const userId = c.get("userId"); const db = c.env.DB; const id = c.req.param("id");
-  const existing = await db.prepare("SELECT id, todo_title, category_id, category_name FROM focus_sessions WHERE id = ? AND user_id = ? AND mode = 'FOCUS'").bind(id, userId).first<{ id: string; todo_title: string | null; category_id: string | null; category_name: string | null }>();
+  const existing = await db.prepare("SELECT id, todo_id, todo_title, category_id, category_name, project_id FROM focus_sessions WHERE id = ? AND user_id = ? AND mode = 'FOCUS'").bind(id, userId).first<EntryRow>();
   if (!existing) return c.json({ message: "기록을 찾을 수 없습니다." }, 404);
   const problem = validateTimes(input.startedAt, input.endedAt);
   if (problem) return c.json({ message: problem }, 400);
   const start = Date.parse(input.startedAt); const end = Date.parse(input.endedAt);
   if (plannerDateOf(start) !== plannerDateOf(end - 1)) return c.json({ message: "새벽 3시(하루 경계)를 넘기는 기록은 두 개로 나눠 입력하세요." }, 400);
   let categoryId = existing.category_id; let name = existing.category_name;
+  let todoId = input.todoId === undefined ? existing.todo_id : input.todoId;
+  let projectId = input.projectId === undefined ? existing.project_id : input.projectId;
+  let title = optional(input.title) ?? existing.todo_title;
+  if (input.todoId && input.todoId !== existing.todo_id) {
+    const todo = await todoMeta(db, userId, input.todoId);
+    if (!todo || todo.archived) return c.json({ message: "연결할 Todo를 찾을 수 없습니다." }, 404);
+    todoId = todo.id;
+    if (input.projectId === undefined) projectId = todo.project_id;
+    if (input.categoryId === undefined) { categoryId = todo.category_id; name = todo.category_name; }
+    if (input.title === undefined) title = todo.title;
+  }
+  if (input.projectId && input.projectId !== existing.project_id) {
+    const project = await projectMeta(db, userId, input.projectId);
+    if (!project || project.archived) return c.json({ message: "연결할 프로젝트를 찾을 수 없습니다." }, 404);
+  }
   if (input.categoryId !== undefined) {
     categoryId = input.categoryId;
     name = null;
@@ -222,8 +251,8 @@ timeTrackingRoutes.put("/time-entries/:id", async (c) => {
       name = category.name;
     }
   }
-  await db.prepare("UPDATE focus_sessions SET todo_title = ?, category_id = ?, category_name = ?, planner_date = ?, started_at = ?, ended_at = ?, duration_minutes = ? WHERE id = ? AND user_id = ?")
-    .bind(optional(input.title) ?? existing.todo_title, categoryId, name, plannerDateOf(start), new Date(start).toISOString(), new Date(end).toISOString(), Math.max(1, Math.round((end - start) / 60_000)), id, userId).run();
+  await db.prepare("UPDATE focus_sessions SET todo_id = ?, todo_title = ?, category_id = ?, category_name = ?, project_id = ?, planner_date = ?, started_at = ?, ended_at = ?, duration_minutes = ? WHERE id = ? AND user_id = ?")
+    .bind(todoId, title, categoryId, name, projectId, plannerDateOf(start), new Date(start).toISOString(), new Date(end).toISOString(), Math.max(1, Math.round((end - start) / 60_000)), id, userId).run();
   return c.json({ timeEntries: await loadEntries(db, userId, [id]) });
 });
 
@@ -237,9 +266,18 @@ const optionalRange = z.object({ from: dateKey.optional(), to: dateKey.optional(
 /** Cumulative measured minutes per project (all time, or within a planner-date range). */
 timeTrackingRoutes.get("/time-summary", async (c) => {
   const { from, to } = optionalRange.parse({ from: c.req.query("from"), to: c.req.query("to") });
-  const { results } = await c.env.DB.prepare(
-    "SELECT project_id, SUM(duration_minutes) AS minutes FROM focus_sessions WHERE user_id = ? AND mode = 'FOCUS' AND (? IS NULL OR planner_date >= ?) AND (? IS NULL OR planner_date <= ?) GROUP BY project_id",
-  ).bind(c.get("userId"), from ?? null, from ?? null, to ?? null, to ?? null).all<{ project_id: string | null; minutes: number }>();
-  const byProject = results.filter((row) => row.project_id).map((row) => ({ projectId: row.project_id as string, minutes: Number(row.minutes) }));
-  return c.json({ byProject, totalMinutes: results.reduce((sum, row) => sum + Number(row.minutes), 0) });
+  const { results } = await c.env.DB.prepare(`
+    WITH filtered AS (
+      SELECT project_id, category_id, planner_date, duration_minutes FROM focus_sessions
+      WHERE user_id = ? AND mode = 'FOCUS' AND (? IS NULL OR planner_date >= ?) AND (? IS NULL OR planner_date <= ?)
+    )
+    SELECT 'project' AS dimension, project_id AS key, SUM(duration_minutes) AS minutes FROM filtered GROUP BY project_id
+    UNION ALL SELECT 'category', category_id, SUM(duration_minutes) FROM filtered GROUP BY category_id
+    UNION ALL SELECT 'date', planner_date, SUM(duration_minutes) FROM filtered GROUP BY planner_date
+  `).bind(c.get("userId"), from ?? null, from ?? null, to ?? null, to ?? null).all<{ dimension: "project" | "category" | "date"; key: string | null; minutes: number }>();
+  const projects = results.filter((row) => row.dimension === "project");
+  const byProject = projects.filter((row) => row.key).map((row) => ({ projectId: row.key as string, minutes: Number(row.minutes) }));
+  const byCategory = results.filter((row) => row.dimension === "category").map((row) => ({ categoryId: row.key, minutes: Number(row.minutes) }));
+  const byDate = results.filter((row) => row.dimension === "date").map((row) => ({ date: row.key, minutes: Number(row.minutes) }));
+  return c.json({ byProject, byCategory, byDate, totalMinutes: projects.reduce((sum, row) => sum + Number(row.minutes), 0) });
 });

@@ -94,7 +94,7 @@ function CalendarEventChip({ event, onClick, draggingDisabled, hiddenClass }: {
   const prefix = event.kind === "todo" && event.dueOnDate ? "마감 · " : eventPrefix[event.kind];
   const tone = event.completed
     ? "border-l-success bg-success/[0.10] text-success"
-    : event.kind === "deadline" && event.date < toDateKey(new Date())
+    : event.kind === "deadline" && event.date < todayKey()
       ? "border-l-danger bg-danger/[0.10] text-danger"
       : event.kind === "todo" && event.dueOnDate
         ? "border-l-warning bg-warning/[0.10] text-ink-200"

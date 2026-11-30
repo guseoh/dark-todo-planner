@@ -10,20 +10,20 @@ type AppEnv = { Bindings: Bindings; Variables: Variables };
  * Old local-storage migrations use another endpoint and remain compatible.
  */
 export const requireSafeFullBackupImport: MiddlewareHandler<AppEnv> = async (c, next) => {
-  let payload: unknown;
+  let payload: Record<string, unknown>;
   try {
-    payload = await c.req.raw.clone().json();
-    validateFullRestoreBackup(payload);
+    payload = validateFullRestoreBackup(await c.req.raw.clone().json());
   } catch (error) {
     if (error instanceof BackupFormatError) return c.json({ message: error.message }, 400);
     return c.json({ message: "전체 JSON 백업 형식이 유효하지 않습니다." }, 400);
   }
 
-  // These historic tables are not yet round-tripped by the JSON endpoint.
-  // Replacing todos would cascade-delete reminders and sever learning links.
+  // Legacy backups without reminders cannot replace Todos that have reminders.
   const userId = c.get("userId");
   const [reminder, learning] = await Promise.all([
-    c.env.DB.prepare("SELECT COUNT(*) AS count FROM todo_reminders WHERE user_id = ?").bind(userId).first<{ count: number }>(),
+    payload.todoReminders === undefined
+      ? c.env.DB.prepare("SELECT COUNT(*) AS count FROM todo_reminders WHERE user_id = ?").bind(userId).first<{ count: number }>()
+      : null,
     c.env.DB.prepare("SELECT COUNT(*) AS count FROM learning_items WHERE user_id = ? AND todo_id IS NOT NULL").bind(userId).first<{ count: number }>(),
   ]);
   if (Number(reminder?.count || 0) > 0 || Number(learning?.count || 0) > 0) {

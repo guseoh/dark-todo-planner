@@ -1,9 +1,10 @@
-import { isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { addDays } from "date-fns";
 import { Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppContent, viewsRequiringDeferredData } from "./components/app/AppContent";
+import { MAIN_CHANGED, MINI_WORKSPACE_CHANGED } from "./components/app/MiniPlanner";
 import { CommandPalette } from "./components/common/CommandPalette";
 import { ErrorBanner, ErrorState, LoadingState } from "./components/common/LoadingState";
 import { Modal } from "./components/common/Modal";
@@ -13,15 +14,20 @@ import { Sidebar, type AppView } from "./components/layout/Sidebar";
 import { DayCloseModal, type DayCloseDecision } from "./components/today/DayCloseModal";
 import { TodoForm } from "./components/todo/TodoForm";
 import { TimeTrackingContext, useTimeTrackingController } from "./components/timer/TimeTrackingContext";
+import { DesktopNotifications } from "./components/timer/DesktopNotifications";
 import { TodoQuickActionsProvider, type TodoSnoozeTarget } from "./components/todo/TodoQuickActionsContext";
 import { usePlannerData } from "./hooks/usePlannerData";
 import { getPlannerToday, parseDateKey, todayKey, toDateKey } from "./lib/date";
+import { formatDuration } from "./lib/timeTracking";
 import { calendarDateFromHash, calendarModeFromHash, viewFromHash, viewHash, type CalendarMode } from "./lib/viewNavigation";
 import type { Todo } from "./types/todo";
 import type { TodoProjectLinkChange } from "./types/todoProjectLinks";
 
 const TODO_UNDO_MS = 5000;
-const UNDOABLE_UPDATE_FIELDS = new Set(["date", "planningState", "priority", "workflowStatus", "completed", "title", "categoryId", "projectId", "milestoneId"]);
+const UNDOABLE_UPDATE_FIELDS = new Set([
+  "date", "dueDate", "memo", "planningState", "priority", "workflowStatus", "completed", "title",
+  "categoryId", "projectId", "milestoneId", "referenceUrl", "referenceLabel", "blockReason", "unblockCondition",
+]);
 const undoToastClass = "flex items-center justify-between gap-3 rounded-lg border border-ui-divider bg-ui-elevated px-3 py-2.5 text-sm text-ui-text";
 
 type PendingTodoUndo = {
@@ -37,6 +43,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
   const [calendarDate, setCalendarDate] = useState(() => calendarDateFromHash(window.location.hash));
   const [allProjectId, setAllProjectId] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("project") || "");
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [miniError, setMiniError] = useState("");
 
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   useEffect(() => {
@@ -70,6 +77,56 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
     onChangeGoal: (minutes) => planner.patchPlannerPreferences({ dailyGoalMinutes: minutes }),
   });
   const { active: activeTimer, stop: stopTimer, notice: timerNotice, clearNotice: clearTimerNotice } = timeTracking;
+  const desktop = isTauri() && import.meta.env.VITE_TERN_QA !== "1";
+  useEffect(() => {
+    if (desktop) void emitTo("mini", MAIN_CHANGED, null).catch(() => {});
+  }, [activeTimer, desktop, planner.allTodos]);
+  useEffect(() => {
+    if (!desktop) return;
+    let alive = true;
+    let stop: (() => void) | undefined;
+    void listen(MINI_WORKSPACE_CHANGED, () => {
+      void planner.loadTodos().catch(() => {});
+      void timeTracking.reload();
+    }).then((unlisten) => { if (alive) stop = unlisten; else unlisten(); }).catch(() => {});
+    return () => { alive = false; stop?.(); };
+  }, [desktop, planner.loadTodos, timeTracking.reload]);
+  const timerShortcut = useRef({ start: timeTracking.start, stop: stopTimer, active: activeTimer, today: planner.getTodayTodos });
+  timerShortcut.current = { start: timeTracking.start, stop: stopTimer, active: activeTimer, today: planner.getTodayTodos };
+  useEffect(() => {
+    if (!isTauri() || import.meta.env.VITE_TERN_QA === "1") return;
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+    const register = (event: string, handler: () => void) => {
+      void listen(event, handler).then((stop) => { if (disposed) stop(); else unlisteners.push(stop); }).catch(() => {});
+    };
+    register("tern-stop-timer", () => { if (timerShortcut.current.active) void timerShortcut.current.stop(); });
+    register("tern-toggle-timer", () => {
+      const timer = timerShortcut.current;
+      if (timer.active) { void timer.stop(); return; }
+      const selectedId = document.activeElement?.closest<HTMLElement>("[data-todo-row]")?.dataset.todoRow;
+      const available = timer.today().filter((todo) => !todo.archived && !todo.completed);
+      const selected = available.find((todo) => todo.id === selectedId) ?? available[0];
+      if (selected) void timer.start(selected.id);
+    });
+    return () => { disposed = true; unlisteners.forEach((stop) => stop()); };
+  }, []);
+  useEffect(() => {
+    if (!isTauri() || import.meta.env.VITE_TERN_QA === "1") return;
+    const sync = () => void invoke("desktop_sync_tray_state", {
+      activeTitle: activeTimer?.todoTitle ?? null,
+      elapsedLabel: activeTimer ? formatDuration(Date.now() + timeTracking.offsetMs - Date.parse(activeTimer.startedAt)) : null,
+      remainingTodayCount: planner.stats.todayActive,
+    }).catch(() => {});
+    sync();
+    const timer = activeTimer ? window.setInterval(sync, 60_000) : undefined;
+    return () => { if (timer !== undefined) window.clearInterval(timer); };
+  }, [activeTimer, timeTracking.offsetMs, planner.stats.todayActive]);
+  useEffect(() => () => {
+    if (isTauri() && import.meta.env.VITE_TERN_QA !== "1") void invoke("desktop_sync_tray_state", {
+      activeTitle: null, elapsedLabel: null, remainingTodayCount: null,
+    }).catch(() => {});
+  }, []);
   useEffect(() => {
     if (!timerNotice) return;
     const timeout = window.setTimeout(clearTimerNotice, 7000);
@@ -146,32 +203,44 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
   useEffect(() => {
     if (activeView !== "today") return;
-    const media = window.matchMedia("(min-width: 1280px)");
-    const load = () => { if (media.matches) void planner.loadGoals().catch(() => undefined); };
-    load();
-    media.addEventListener("change", load);
-    return () => media.removeEventListener("change", load);
+    void planner.loadGoals().catch(() => undefined);
   }, [activeView, planner.loadGoals]);
 
   // A tab can remain open across the 03:00 planner-day boundary.
   // Refresh views and stats on the next minute or when the tab becomes visible.
   useEffect(() => {
+    let interval: number | undefined;
+    let lastRefreshAt = Date.now();
     const refreshIfDayChanged = () => {
       if (document.visibilityState === "hidden") return;
       const nextDay = getPlannerToday();
       if (nextDay === lastPlannerDayRef.current) return;
       lastPlannerDayRef.current = nextDay;
+      lastRefreshAt = Date.now();
       void planner.loadAll().catch(() => undefined);
     };
-    const interval = window.setInterval(refreshIfDayChanged, 60_000);
-    document.addEventListener("visibilitychange", refreshIfDayChanged);
-    window.addEventListener("focus", refreshIfDayChanged);
+    const revalidate = () => {
+      if (document.hidden) return;
+      refreshIfDayChanged();
+      if (Date.now() - lastRefreshAt < 30_000) return;
+      lastRefreshAt = Date.now();
+      void planner.loadTodos().catch(() => undefined);
+    };
+    const visibilityChanged = () => {
+      window.clearInterval(interval);
+      if (document.hidden) return;
+      revalidate();
+      interval = window.setInterval(refreshIfDayChanged, 60_000);
+    };
+    visibilityChanged();
+    document.addEventListener("visibilitychange", visibilityChanged);
+    window.addEventListener("focus", revalidate);
     return () => {
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshIfDayChanged);
-      window.removeEventListener("focus", refreshIfDayChanged);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      window.removeEventListener("focus", revalidate);
     };
-  }, [planner.loadAll]);
+  }, [planner.loadAll, planner.loadTodos]);
 
   useEffect(() => () => {
     if (todoUndoTimerRef.current !== null) window.clearTimeout(todoUndoTimerRef.current);
@@ -220,10 +289,14 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
   }, []);
 
   const openSearchResult = (kind: "Todo" | "메모" | "프로젝트", id: string) => {
-    setSearchTodoId(kind === "Todo" ? id : null);
+    if (kind === "Todo") {
+      setSearchTodoId(id);
+      return;
+    }
+    setSearchTodoId(null);
     setSearchMemoId(kind === "메모" ? id : null);
     setSearchProjectId(kind === "프로젝트" ? id : null);
-    navigateToView(kind === "Todo" ? "all" : kind === "메모" ? "memo" : "projects");
+    navigateToView(kind === "메모" ? "memo" : "projects");
   };
 
   const openQuickAdd = () => {
@@ -354,9 +427,15 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
   return (
     <TimeTrackingContext.Provider value={timeTracking}>
+    <DesktopNotifications />
     <TodoQuickActionsProvider updateTodo={updateTodoWithUndo} addTodo={planner.addTodo} snoozeTodo={snoozeTodo} projects={planner.projects} categories={planner.categories}>
       <div className="min-h-screen pb-20 sm:pb-0">
-        <Header storageStatus={planner.connectionError ? "offline" : "server"} onLogout={onLogout} onQuickAdd={openQuickAdd} onSearch={openSearch} activeView={activeView} />
+        <Header storageStatus={planner.connectionError ? "offline" : "server"} onLogout={onLogout} onQuickAdd={openQuickAdd} onSearch={openSearch} activeView={activeView}
+          onOpenMini={desktop ? () => {
+            setMiniError("");
+            void invoke("desktop_open_mini").catch(() => setMiniError("미니 창을 열지 못했습니다."));
+          } : undefined} />
+        {miniError ? <p role="alert" className="px-4 py-2 text-xs text-danger">{miniError}</p> : null}
 
         <div className="flex w-full items-start">
           <Sidebar activeView={activeView} onChangeView={changeView} onSearch={openSearch} />
@@ -366,7 +445,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
             {planner.loadedOnce ? (
               <>
                 {planner.backgroundOrOperationError ? <ErrorBanner message={planner.backgroundOrOperationError} onRetry={planner.loadAll} /> : null}
-                <AppContent activeView={activeView} calendarMode={calendarMode} calendarDate={calendarDate ?? todayKey()} onCalendarDateChange={changeCalendarDate} onCalendarModeChange={changeCalendarMode} planner={planner} onToggleTodo={toggleTodoWithUndo} onUpdateTodo={updateTodoWithUndo} onBulkUpdateTodos={bulkUpdateWithUndo} focusedMemoId={searchMemoId} focusedProjectId={searchProjectId} onFocusedItemOpened={clearOpenedSearchTarget} onOpenDayClose={() => setShowDayClose(true)} onDetachTodo={detachTodoWithUndo} onOpenProjectTodos={(id) => navigateToView("all", "month", id)} onOpenMemo={(id) => openSearchResult("메모", id)} onOpenTodo={(id) => setSearchTodoId(id)} allProjectId={allProjectId} />
+                <AppContent activeView={activeView} calendarMode={calendarMode} calendarDate={calendarDate ?? todayKey()} onCalendarDateChange={changeCalendarDate} onCalendarModeChange={changeCalendarMode} planner={planner} onToggleTodo={toggleTodoWithUndo} onUpdateTodo={updateTodoWithUndo} onBulkUpdateTodos={bulkUpdateWithUndo} focusedMemoId={searchMemoId} focusedProjectId={searchProjectId} onFocusedItemOpened={clearOpenedSearchTarget} onOpenDayClose={() => setShowDayClose(true)} onDetachTodo={detachTodoWithUndo} onOpenProjectTodos={(id) => navigateToView("all", "month", id)} onOpenMemo={(id) => openSearchResult("메모", id)} onOpenProject={(id) => openSearchResult("프로젝트", id)} onOpenTodo={(id) => setSearchTodoId(id)} allProjectId={allProjectId} />
               </>
             ) : null}
           </main>
@@ -384,14 +463,21 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {showDayClose ? <DayCloseModal recordTodos={planner.allTodos} todos={todayOpenTodos} completedCount={planner.getTodayTodos().filter((todo) => todo.completed && !todo.archived).length} onClose={() => setShowDayClose(false)} onApply={applyDayClose} /> : null}
         {showTodoShortcuts ? (
-          <Modal title="할 일 단축키" onClose={() => setShowTodoShortcuts(false)}>
+          <Modal title="할 일 단축키" closeOnBackdrop onClose={() => setShowTodoShortcuts(false)}>
+            <h3 className="mb-2 text-sm font-semibold text-ui-text">전역 단축키</h3>
+            <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt>Ctrl+K</dt><dd>검색 및 명령</dd>
+              <dt>Ctrl+Shift+K</dt><dd>빠른 할 일 추가</dd>
+              <dt>Ctrl+B</dt><dd>왼쪽 사이드바 전환</dd>
+              <dt>Ctrl+Shift+B</dt><dd>오른쪽 사이드바 전환</dd>
+            </dl>
+            <h3 className="mb-2 text-sm font-semibold text-ui-text">할 일 목록</h3>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt>j / k</dt><dd>다음 / 이전 할 일 선택</dd>
               <dt>x</dt><dd>완료 상태 전환</dd>
               <dt>t</dt><dd>오늘로 이동</dd>
               <dt>e</dt><dd>수정</dd>
               <dt>Delete</dt><dd>삭제</dd>
-              <dt>f</dt><dd>오늘 화면에서 집중 작업에 넣기 / 빼기</dd>
               <dt>s</dt><dd>이 할 일의 시간 측정 시작 / 정지</dd>
             </dl>
           </Modal>

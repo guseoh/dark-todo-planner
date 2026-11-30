@@ -6,6 +6,7 @@ import type { Project } from "../../types/project";
 import type { TodoFilters, TodoPriorityFilter, TodoStatusFilter, TodoWorkflowStatus } from "../../types/todo";
 import { workflowStatusLabels } from "../../lib/todoLabels";
 import { TodoSearchInput } from "./TodoSearchInput";
+import { useSyncedWorkspaceItems } from "../../hooks/useSyncedWorkspaceItems";
 
 type TodoFilterBarProps = {
   filters: TodoFilters;
@@ -38,7 +39,8 @@ const filterButtonClassName =
 
 export function TodoFilterBar({ filters, onChange, categories = [], projects = [] }: TodoFilterBarProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [savedViews, setSavedViews] = useState<SavedTodoView[]>(readSavedViews);
+  const { items: savedViews, error: viewError, refresh: refreshViews, change: changeView } =
+    useSyncedWorkspaceItems("/api/saved-views", SAVED_VIEWS_KEY, readSavedViews);
   const [viewName, setViewName] = useState("");
   const [selectedViewId, setSelectedViewId] = useState("");
   const changeFilters = (next: TodoFilters) => {
@@ -46,26 +48,21 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
     onChange(next);
   };
 
-  const saveView = (event: FormEvent) => {
+  const saveView = async (event: FormEvent) => {
     event.preventDefault();
     const name = viewName.trim().slice(0, 48);
     if (!name) return;
     const existing = savedViews.find((view) => view.name.toLocaleLowerCase() === name.toLocaleLowerCase());
     if (!existing && savedViews.length >= MAX_SAVED_VIEWS) return;
-    const next = existing
-      ? savedViews.map((view) => view.id === existing.id ? { ...view, filters: { ...filters }, name } : view)
-      : [...savedViews, { id: typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `view-${Date.now()}`, name, filters: { ...filters } }];
-    setSavedViews(next);
-    try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(next)); } catch { /* Keep saved views usable for the current session. */ }
-    setSelectedViewId(existing?.id || next[next.length - 1].id);
-    setViewName("");
+    const id = existing?.id ?? crypto.randomUUID();
+    if (await changeView("PUT", id, { id, name, filters })) {
+      setSelectedViewId(id);
+      setViewName("");
+    }
   };
 
-  const deleteSelectedView = () => {
-    const next = savedViews.filter((view) => view.id !== selectedViewId);
-    setSavedViews(next);
-    try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(next)); } catch { /* Keep saved views usable for the current session. */ }
-    setSelectedViewId("");
+  const deleteSelectedView = async () => {
+    if (selectedViewId && await changeView("DELETE", selectedViewId)) setSelectedViewId("");
   };
   const statusFilters: Array<{ label: string; value: TodoStatusFilter }> = [
     { label: "전체", value: "ALL" },
@@ -114,7 +111,7 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
       </div>
       {!showAdvanced && savedViews.length ? <div className="flex items-center gap-2 py-1">
         <label className="text-xs text-ui-muted" htmlFor="todo-saved-quick">저장된 보기</label>
-        <select id="todo-saved-quick" className="field min-h-8 w-auto text-xs" value={selectedViewId} onChange={event => {
+        <select id="todo-saved-quick" className="field min-h-8 w-auto text-xs" value={selectedViewId} onFocus={() => void refreshViews()} onChange={event => {
           const view = savedViews.find(item => item.id === event.target.value);
           if (view) { onChange(view.filters); setSelectedViewId(view.id); }
         }}><option value="">보기 선택</option>{savedViews.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</select>
@@ -143,7 +140,7 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
             </button>
           </div>
           <div className="todo-filter-workspace__saved" aria-label="저장된 보기">
-            <select className="field h-9 min-h-9 w-full py-1 sm:w-52" aria-label="저장된 보기" value={selectedViewId} onChange={(event) => {
+            <select className="field h-9 min-h-9 w-full py-1 sm:w-52" aria-label="저장된 보기" value={selectedViewId} onFocus={() => void refreshViews()} onChange={(event) => {
               const view = savedViews.find((item) => item.id === event.target.value);
               if (view) { onChange(view.filters); setSelectedViewId(view.id); }
             }}>
@@ -159,6 +156,7 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
                 <BookmarkPlus size={14} />저장
               </button>
             </form>
+            {viewError ? <p role="status" className="text-xs text-danger">{viewError}</p> : null}
           </div>
           <div className="todo-filter-workspace__fields">
           <input className="field h-9 min-h-9 w-full py-1 sm:w-40" type="date" value={filters.date} onChange={(event) => changeFilters({ ...filters, date: event.target.value })} aria-label="날짜 필터" />

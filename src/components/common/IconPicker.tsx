@@ -201,7 +201,7 @@ export function IconPicker({ value, onChange, color = "#6366f1", name }: IconPic
         ) : null}
       </div>
       <p className="mt-1 text-xs text-ink-500">Noticon에서 원하는 이모지나 아이콘을 복사한 뒤 붙여넣을 수 있습니다.</p>
-      {error ? <p className="mt-1 text-xs text-red-200">{error}</p> : null}
+      {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
 
       {open ? (
         <div className="absolute left-0 top-full z-40 mt-2 w-full max-w-xl rounded-xl border border-ink-700 bg-ink-900 p-3 shadow-soft">

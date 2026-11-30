@@ -43,11 +43,12 @@ type AppContentProps = {
   onDetachTodo: (id: string, projectId: string, includeChildren: boolean) => Promise<boolean>;
   onOpenProjectTodos: (projectId: string) => void;
   onOpenMemo: (id: string) => void;
+  onOpenProject?: (id: string) => void;
   onOpenTodo: (id: string) => void;
   allProjectId: string;
 };
 
-export function AppContent({ activeView, calendarMode, calendarDate, onCalendarDateChange, onCalendarModeChange, planner, onToggleTodo, onUpdateTodo, onBulkUpdateTodos, focusedMemoId, focusedProjectId, onFocusedItemOpened, onOpenDayClose, onDetachTodo, onOpenProjectTodos, onOpenMemo, onOpenTodo, allProjectId }: AppContentProps) {
+export function AppContent({ activeView, calendarMode, calendarDate, onCalendarDateChange, onCalendarModeChange, planner, onToggleTodo, onUpdateTodo, onBulkUpdateTodos, focusedMemoId, focusedProjectId, onFocusedItemOpened, onOpenDayClose, onDetachTodo, onOpenProjectTodos, onOpenMemo, onOpenProject, onOpenTodo, allProjectId }: AppContentProps) {
   const toggleTodo = onToggleTodo ?? planner.toggleTodo;
   const updateTodo = onUpdateTodo ?? planner.updateTodo;
   const bulkUpdateTodos = onBulkUpdateTodos ?? planner.bulkUpdateTodos;
@@ -140,10 +141,10 @@ export function AppContent({ activeView, calendarMode, calendarDate, onCalendarD
       content = <AllTodosPage key={allProjectId} initialProjectId={allProjectId} allTodos={planner.allTodos} filterTodos={planner.filterTodos} categories={planner.categories} projects={planner.projects} duplicateTodoIds={planner.duplicateTodoIds} onToggle={toggleTodo} onDelete={planner.deleteTodo} onDeleteMany={planner.deleteTodos} onBulkUpdate={bulkUpdateTodos} onUpdate={updateTodo} onUnarchive={planner.unarchiveTodo} onAddTodo={planner.addTodo} onAddCategory={planner.addCategory} onUpdateCategory={planner.updateCategory} onDeleteCategory={planner.deleteCategory} />;
       break;
     case "memo":
-      content = <MemoPage focusedMemoId={focusedMemoId} onSearchTargetOpened={() => onFocusedItemOpened?.("메모")} memos={planner.memos} todos={planner.allTodos} projects={planner.projects} onAdd={planner.addMemo} onUpdate={planner.updateMemo} onUpdateLinks={planner.updateMemoLinks} onDelete={planner.deleteMemo} onTogglePin={planner.toggleMemoPin} onAddTodo={planner.addTodo} />;
+      content = <MemoPage focusedMemoId={focusedMemoId} onSearchTargetOpened={() => onFocusedItemOpened?.("메모")} memos={planner.memos} todos={planner.allTodos} projects={planner.projects} onAdd={planner.addMemo} onUpdate={planner.updateMemo} onUpdateLinks={planner.updateMemoLinks} onDelete={planner.deleteMemo} onTogglePin={planner.toggleMemoPin} onAddTodo={planner.addTodo} onOpenTodo={onOpenTodo} onOpenProject={onOpenProject} />;
       break;
     case "scratchpad":
-      content = <ScratchpadPage onCreateMemo={planner.addMemo} onOpenMemo={onOpenMemo} />;
+      content = <ScratchpadPage onCreateMemo={planner.addMemo} onOpenMemo={onOpenMemo} onAddTodo={planner.addTodo} onDeleteTodos={planner.deleteTodos} />;
       break;
     case "trash":
       content = <TrashPage onRestored={planner.loadAll} onOpenTodo={onOpenTodo} />;

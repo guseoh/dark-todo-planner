@@ -24,13 +24,14 @@ export const step4BackupExportMiddleware: MiddlewareHandler<AppEnv> = async (c, 
   await next();
   if (!c.res.ok || c.req.method !== "GET") return;
   const userId = c.get("userId");
-  const [templates, items, runs] = await Promise.all([
-    c.env.DB.prepare(`SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM routine_templates WHERE user_id = ?`).bind(userId).all(),
-    c.env.DB.prepare(`SELECT i.id, i.routine_id AS routineId, i.title, i.priority, i.project_id AS projectId, i.category_id AS categoryId, i.sort_order AS sortOrder, i.created_at AS createdAt, i.updated_at AS updatedAt FROM routine_template_items i JOIN routine_templates r ON r.id = i.routine_id WHERE r.user_id = ? ORDER BY i.sort_order`).bind(userId).all(),
+  const [templates, items, runs, reminders] = await Promise.all([
+    c.env.DB.prepare(`SELECT id, name, description, auto_run_days AS autoRunDays, created_at AS createdAt, updated_at AS updatedAt FROM routine_templates WHERE user_id = ?`).bind(userId).all(),
+    c.env.DB.prepare(`SELECT i.id, i.routine_id AS routineId, i.title, i.priority, i.project_id AS projectId, i.category_id AS categoryId, i.estimate_minutes AS estimateMinutes, i.sort_order AS sortOrder, i.created_at AS createdAt, i.updated_at AS updatedAt FROM routine_template_items i JOIN routine_templates r ON r.id = i.routine_id WHERE r.user_id = ? ORDER BY i.sort_order`).bind(userId).all(),
     c.env.DB.prepare(`SELECT rr.id, rr.routine_id AS routineId, rr.target_date AS targetDate, rr.created_at AS createdAt FROM routine_runs rr JOIN routine_templates r ON r.id = rr.routine_id WHERE r.user_id = ?`).bind(userId).all(),
+    c.env.DB.prepare(`SELECT id, todo_id AS todoId, remind_at AS remindAt, channel, status, sent_at AS sentAt, created_at AS createdAt, updated_at AS updatedAt, delivery_mode AS deliveryMode FROM todo_reminders WHERE user_id = ?`).bind(userId).all(),
   ]);
   const payload = await c.res.clone().json() as JsonObject;
-  replaceJson(c, { ...payload, routineTemplates: templates.results, routineTemplateItems: items.results, routineRuns: runs.results });
+  replaceJson(c, { ...payload, routineTemplates: templates.results, routineTemplateItems: items.results, routineRuns: runs.results, todoReminders: reminders.results });
 };
 
 export const step4BackupImportMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {

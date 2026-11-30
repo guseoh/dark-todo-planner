@@ -15,6 +15,7 @@ import type { Todo } from "../../types/todo";
 import { TimeEntryModal } from "../timer/TimeEntryModal";
 import { useTimeTracking } from "../timer/TimeTrackingContext";
 import { useTodoQuickActions } from "../todo/TodoQuickActionsContext";
+import { Modal } from "../common/Modal";
 
 /**
  * The vertical axis is the planner day (03:00 → 03:00), in minutes from 03:00, so late-night
@@ -71,6 +72,8 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
   const [error, setError] = useState("");
   const [fullDay, setFullDay] = useState(() => { try { return localStorage.getItem(FULL_KEY) === "1"; } catch { return false; } });
   const [editingEntry, setEditingEntry] = useState<TimeEntry | "new" | null>(null);
+  const [editingBlock, setEditingBlock] = useState<TimeBlock | null>(null);
+  const [savingBlock, setSavingBlock] = useState(false);
   const writeInProgress = useRef(false);
   const gesture = useRef<{ column: string; start: number; block?: Placed } | null>(null);
   const [selection, setSelection] = useState<{ column: string; start: number; end: number } | null>(null);
@@ -133,7 +136,7 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
   };
 
   const save = async (input: TimeBlockInput, block?: TimeBlock, todo?: Todo) => {
-    if (writeInProgress.current || loadedWeek !== weekStart) return;
+    if (writeInProgress.current || loadedWeek !== weekStart) return false;
     writeInProgress.current = true;
     setError("");
     try {
@@ -144,10 +147,29 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
       });
       setBlocks((items) => [...items.filter(({ id }) => id !== timeBlock.id), timeBlock]);
       if (scheduleTodo) await onReloadTodos().catch(() => setError("시간 블록은 저장했습니다. 최신 할 일을 불러오지 못했습니다."));
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "시간 블록을 저장하지 못했습니다.");
+      return false;
     } finally {
       writeInProgress.current = false;
+    }
+  };
+
+  const removeEditingBlock = async (block: TimeBlock) => {
+    if (writeInProgress.current) return;
+    writeInProgress.current = true;
+    setSavingBlock(true);
+    setError("");
+    try {
+      await api(`/api/time-blocks/${block.id}`, { method: "DELETE" });
+      setBlocks((items) => items.filter(({ id }) => id !== block.id));
+      setEditingBlock(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "시간 블록을 삭제하지 못했습니다.");
+    } finally {
+      writeInProgress.current = false;
+      setSavingBlock(false);
     }
   };
 
@@ -232,7 +254,7 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
         <span className="pt-1 text-xs text-ui-muted">종일</span>
         {dates.map((date) => {
           const scheduled = todos.filter((todo) => !todo.archived && todo.planningState === "SCHEDULED" && todo.date === date
-            && !weekBlocks.some(({ block }) => block.date === date && block.todoId === todo.id));
+            && !weekBlocks.some(({ block, column }) => column === date && block.todoId === todo.id));
           const due = todos.filter((todo) => !todo.archived && todo.dueDate === date && !scheduled.includes(todo));
           return <div key={date} className="calendar-all-day" data-today={date === today}
             onDragOver={(event) => { if (event.dataTransfer.types.includes("text/plain")) event.preventDefault(); }}
@@ -280,7 +302,10 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData("text/plain", `block:${block.id}`);
               }}>
-              {todo ? <button type="button" onClick={() => onOpenTodo(todo)} className="block w-full truncate text-left">{block.title}</button> : <span className="block truncate">{block.title}</span>}
+              <button type="button" onClick={() => {
+                if (todo) onOpenTodo(todo);
+                else { setError(""); setEditingBlock(block); }
+              }} className="block w-full truncate text-left">{block.title}</button>
               <span data-resize-block={block.id} className="calendar-time-resize" aria-hidden="true" />
             </div>;
           })}
@@ -302,6 +327,40 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
           {date === today && nowOffset >= winStart && nowOffset < winEnd ? <span className="calendar-now-line" style={{ top: `${percent(nowOffset - winStart)}%` }} /> : null}
         </div>)}
       </div>
+      {editingBlock ? <Modal title="시간 블록 수정" onClose={() => { if (!savingBlock) setEditingBlock(null); }}>
+        <form className="grid gap-3" onSubmit={async (event) => {
+          event.preventDefault();
+          if (savingBlock) return;
+          const values = new FormData(event.currentTarget);
+          setSavingBlock(true);
+          try {
+            const saved = await save({
+              date: editingBlock.date, title: String(values.get("title") ?? "").trim(),
+              startTime: String(values.get("startTime")), endTime: String(values.get("endTime")),
+              todoId: String(values.get("todoId") || "") || undefined, completed: values.has("completed"),
+            }, editingBlock);
+            if (saved) setEditingBlock(null);
+          } finally { setSavingBlock(false); }
+        }}>
+          <fieldset className="grid gap-3" disabled={savingBlock}>
+            <label>제목<input className="field" name="title" defaultValue={editingBlock.title} maxLength={200} required /></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label>시작<input className="field" name="startTime" type="time" defaultValue={editingBlock.startTime} required /></label>
+              <label>종료<input className="field" name="endTime" type="time" defaultValue={editingBlock.endTime} required /></label>
+            </div>
+            <label>연결할 할 일<select className="field" name="todoId" defaultValue={editingBlock.todoId ?? ""}>
+              <option value="">연결 없음</option>
+              {todos.filter((todo) => !todo.archived).map((todo) => <option key={todo.id} value={todo.id}>{todo.title}</option>)}
+            </select></label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="completed" defaultChecked={editingBlock.completed} /> 완료</label>
+            <div className="flex justify-between gap-2">
+              <button type="button" className="btn-secondary text-danger" onClick={() => void removeEditingBlock(editingBlock)}>삭제</button>
+              <button type="submit" className="btn-primary">저장</button>
+            </div>
+          </fieldset>
+          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        </form>
+      </Modal> : null}
       {editingEntry ? (
         <TimeEntryModal entry={editingEntry === "new" ? undefined : editingEntry} categories={categories} todos={todos}
           defaultStart={editingEntry === "new" ? plannerDayStart(selectedDate).toISOString() : editingEntry.startedAt} defaultEnd={editingEntry === "new" ? new Date(Math.min(Date.now(), plannerDayStart(selectedDate).getTime() + 30 * 60_000)).toISOString() : editingEntry.endedAt}

@@ -87,7 +87,18 @@ export function CommandPalette({ onClose, onNavigate, onQuickAdd, onDayClose, on
     for (const project of projects) {
       if (`${project.name} ${project.description || ""}`.toLocaleLowerCase("ko").includes(keyword)) matches.push({ id: `project-${project.id}`, label: project.name, detail: project.archived ? "보관된 프로젝트" : "프로젝트에서 열기", view: "projects", targetId: project.id, kind: "프로젝트" });
     }
-    return matches.slice(0, 16);
+    const quotas = { 이동: 4, Todo: 6, 메모: 4, 프로젝트: 4 };
+    const overflow: Result[] = [];
+    const primary = matches.filter((match) => {
+      const group = match.kind === "명령" ? "이동" : match.kind;
+      if (quotas[group] > 0) {
+        quotas[group]--;
+        return true;
+      }
+      overflow.push(match);
+      return false;
+    });
+    return [...primary, ...overflow.slice(0, 18 - primary.length)];
   }, [memos, projects, query, todos, onStopTimer, onNewMemo, onWeek, onStartTodo]);
   useEffect(() => { resultsRef.current?.querySelector<HTMLElement>(`[data-command-index="${Math.min(activeIndex, results.length - 1)}"]`)?.scrollIntoView({ block: "nearest" }); }, [activeIndex, results.length]);
 
@@ -110,7 +121,7 @@ export function CommandPalette({ onClose, onNavigate, onQuickAdd, onDayClose, on
   };
 
   return (
-    <Modal title="검색 및 명령" description="검색과 화면 이동, 빠른 실행을 한 곳에서 사용합니다. Ctrl+K로 열 수 있습니다." onClose={onClose} size="lg">
+    <Modal title="검색 및 명령" description="검색과 화면 이동, 빠른 실행을 한 곳에서 사용합니다. Ctrl+K로 열 수 있습니다." onClose={onClose} size="lg" closeOnBackdrop>
       <div className="space-y-3">
         <label className="relative block">
           <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500" size={17} />

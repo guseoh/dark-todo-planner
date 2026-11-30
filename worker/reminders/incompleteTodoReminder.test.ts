@@ -289,9 +289,11 @@ describe("reminder execution", () => {
 });
 
 describe("daily Discord report", () => {
-  it("uses the exact configured five-minute Korea slot including midnight", () => {
+  it("catches up after the configured slot until the planner day rolls over", () => {
     expect(isReportDue(new Date("2026-07-28T12:00:00Z"))).toBe(true);
-    expect(isReportDue(new Date("2026-07-28T12:05:00Z"))).toBe(false);
+    expect(isReportDue(new Date("2026-07-28T12:05:00Z"))).toBe(true);
+    expect(isReportDue(new Date("2026-07-28T17:59:00Z"))).toBe(true);
+    expect(isReportDue(new Date("2026-07-28T18:00:00Z"))).toBe(false);
     expect(isReportDue(new Date("2026-07-28T15:05:00Z"), 5)).toBe(true);
     expect(getReminderPlannerDate(new Date("2026-07-28T15:05:00Z"))).toBe("2026-07-28");
     expect(normalizeReportMinute(1261)).toBe(1260);

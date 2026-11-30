@@ -10,6 +10,8 @@ export type CalendarTodo = {
   updatedAt: string;
   projectName?: string | null;
   categoryName?: string | null;
+  dueDate?: string | null;
+  priority?: "HIGH" | "MEDIUM" | "LOW";
 };
 
 export type CalendarTimeBlock = {
@@ -28,6 +30,8 @@ type CalendarInput = {
   todos: CalendarTodo[];
   timeBlocks: CalendarTimeBlock[];
   generatedAt?: Date;
+  deadlines?: CalendarTodo[];
+  measuredEntries?: Array<{ id: string; title: string; startedAt: string; endedAt: string }>;
 };
 
 const escapeText = (value: string) => value
@@ -86,7 +90,7 @@ const descriptionLines = (values: Array<string | null | undefined>) => values
 
 const eventLines = (lines: string[]) => ["BEGIN:VEVENT", ...lines, "STATUS:CONFIRMED", "END:VEVENT"];
 
-export function buildCalendarIcs({ todos, timeBlocks, generatedAt = new Date() }: CalendarInput) {
+export function buildCalendarIcs({ todos, timeBlocks, deadlines = [], measuredEntries = [], generatedAt = new Date() }: CalendarInput) {
   const linkedTodoIds = new Set(timeBlocks.map((block) => block.todoId).filter((id): id is string => Boolean(id)));
   const lines: string[] = [
     "BEGIN:VCALENDAR",
@@ -144,9 +148,29 @@ export function buildCalendarIcs({ todos, timeBlocks, generatedAt = new Date() }
       `DTSTART;VALUE=DATE:${toDateValue(todo.date)}`,
       `DTEND;VALUE=DATE:${nextDateValue(todo.date)}`,
       `SUMMARY:${escapeText(todo.title)}`,
+      ...(todo.priority ? [`PRIORITY:${{ HIGH: 1, MEDIUM: 5, LOW: 9 }[todo.priority]}`] : []),
       ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
       ...(url ? [`URL:${url}`] : []),
       "TRANSP:OPAQUE",
+    ]));
+  }
+
+  for (const todo of deadlines) {
+    if (!todo.dueDate) continue;
+    lines.push(...eventLines([
+      `UID:deadline-${todo.id}@dark-todo-planner`, `DTSTAMP:${dtstamp}`,
+      `LAST-MODIFIED:${utcDateTimeValue(todo.updatedAt)}`,
+      `DTSTART;VALUE=DATE:${toDateValue(todo.dueDate)}`, `DTEND;VALUE=DATE:${nextDateValue(todo.dueDate)}`,
+      `SUMMARY:${escapeText(`마감 · ${todo.title}`)}`,
+      ...(todo.priority ? [`PRIORITY:${{ HIGH: 1, MEDIUM: 5, LOW: 9 }[todo.priority]}`] : []),
+      "TRANSP:TRANSPARENT",
+    ]));
+  }
+  for (const entry of measuredEntries) {
+    lines.push(...eventLines([
+      `UID:measured-${entry.id}@dark-todo-planner`, `DTSTAMP:${dtstamp}`,
+      `DTSTART:${utcDateTimeValue(entry.startedAt)}`, `DTEND:${utcDateTimeValue(entry.endedAt)}`,
+      `SUMMARY:${escapeText(`실측 · ${entry.title}`)}`, "TRANSP:TRANSPARENT",
     ]));
   }
 

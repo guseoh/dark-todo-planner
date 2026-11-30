@@ -24,6 +24,7 @@ const entries: TimeEntry[] = [];
 const blocks: TimeBlock[] = [];
 const trash = new Map<string, { entry: TodoTrashEntry; todo: Todo }>();
 const reflections = new Map<string, string>();
+const savedWorkspaceItems = new Map<string, Map<string, Record<string, unknown>>>();
 let activeTimer: ActiveTimer | null = null;
 let settings = { carryOverEnabled: false, autoArchiveCompleted: false, reminderTodayEnabled: false, reminderOverdueEnabled: false, reminderDueSoonEnabled: false, reminderDueSoonDays: 3, reminderSendMinute: 1260, reminderSendEmpty: false, dailyGoalMinutes: 0, wipLimits: {} };
 const memos: Memo[] = [{ id: "qa-memo", title: "QA 예시 메모", content: "# 화면 검증\n\n- 탭 이동\n- 편집기 확인", pinned: false, todoIds: [], projectIds: ["qa-project"], createdAt: stamp, updatedAt: stamp }];
@@ -58,6 +59,16 @@ return async (input, init) => {
   }
   const bad = (message = "잘못된 QA 입력") => json({ message }, 400);
   const missing = () => json({ message: "QA 항목을 찾을 수 없습니다." }, 404);
+  if (collection === "saved-views" || collection === "task-templates") {
+    const list = savedWorkspaceItems.get(collection) ?? new Map<string, Record<string, unknown>>();
+    savedWorkspaceItems.set(collection, list);
+    if (method === "POST" && key === "import" && Array.isArray(body.items)) {
+      for (const item of body.items) if (typeof item?.id === "string" && !list.has(item.id)) list.set(item.id, item);
+    } else if (method === "PUT" && key && body.id === key) list.set(key, body);
+    else if (method === "DELETE" && key) list.delete(key);
+    else if (method !== "GET" || key) return bad();
+    return json({ items: [...list.values()] });
+  }
   const ok = () => json({ ok: true });
   const text = (value: unknown) => typeof value === "string" ? value : undefined;
   const listIds = (value: unknown): string[] | undefined => Array.isArray(value) && value.every(item => typeof item === "string") ? [...new Set(value)] : undefined;
@@ -171,9 +182,12 @@ return async (input, init) => {
   }
   if (collection === "memos") {
     const existing = memos.find(item => item.id === key);
+    const createId = method === "POST" && !key ? text(body.createId) : undefined;
+    const replayed = createId ? memos.find((memo) => memo.id === createId) : undefined;
+    if (replayed) return json({ memo: replayed });
     if ((method === "POST" && !key) || (method === "PUT" && existing && !action)) {
       if (typeof body.content !== "string") return bad();
-      const memo: Memo = { ...existing, id: existing?.id ?? id(), content: body.content, title: text(body.title), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), pinned: typeof body.pinned === "boolean" ? body.pinned : existing?.pinned ?? false, todoIds: existing?.todoIds ?? [], projectIds: existing?.projectIds ?? [], createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
+      const memo: Memo = { ...existing, id: existing?.id ?? createId ?? id(), content: body.content, title: text(body.title), color: text(body.color), icon: body.icon === undefined ? existing?.icon : text(body.icon), pinned: typeof body.pinned === "boolean" ? body.pinned : existing?.pinned ?? false, todoIds: existing?.todoIds ?? [], projectIds: existing?.projectIds ?? [], createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp() };
       upsert(memos, memo); return json({ memo }, existing ? 200 : 201);
     }
     if (method === "PUT" && existing && action === "links") {

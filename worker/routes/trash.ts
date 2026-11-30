@@ -51,21 +51,28 @@ const parsePayload = (value: string): TodoTrashPayload => {
   };
 };
 
-async function captureTodo(env: Bindings, userId: string, todoId: string): Promise<CapturedTrash | undefined> {
-  const todo = await env.DB.prepare("SELECT * FROM todos WHERE id = ? AND user_id = ? LIMIT 1").bind(todoId, userId).first<DbRow>();
+type DailyPlanRow = { id: string; topTodoIdsJson: string };
+function captureStatements(db: D1Database, userId: string, todoId: string) {
+  return [
+    db.prepare("SELECT * FROM todos WHERE id = ? AND user_id = ? LIMIT 1").bind(todoId, userId),
+    db.prepare("SELECT id FROM todo_trash WHERE user_id = ? AND original_todo_id = ? LIMIT 1").bind(userId, todoId),
+    db.prepare("SELECT t.name FROM tags t INNER JOIN todo_tags tt ON tt.tag_id = t.id WHERE tt.todo_id = ? AND t.user_id = ? ORDER BY t.name").bind(todoId, userId),
+    db.prepare("SELECT mtl.memo_id AS id FROM memo_todo_links mtl INNER JOIN memos m ON m.id = mtl.memo_id WHERE mtl.todo_id = ? AND m.user_id = ?").bind(todoId, userId),
+    db.prepare("SELECT id FROM todos WHERE user_id = ? AND parent_todo_id = ?").bind(userId, todoId),
+    db.prepare("SELECT id FROM time_blocks WHERE user_id = ? AND todo_id = ?").bind(userId, todoId),
+    db.prepare("SELECT id FROM focus_sessions WHERE user_id = ? AND todo_id = ?").bind(userId, todoId),
+  ];
+}
+
+const loadDailyPlanStatement = (db: D1Database, userId: string) =>
+  db.prepare("SELECT id, top_todo_ids_json AS topTodoIdsJson FROM daily_plans WHERE user_id = ?").bind(userId);
+
+function capturedFromRows(todoId: string, capturedRows: D1Result<DbRow>[], dailyPlanRows: DailyPlanRow[]): CapturedTrash | undefined {
+  const [todoRows, existing, tags, memos, children, blocks, sessions] = capturedRows;
+  const todo = todoRows.results[0];
   if (!todo) return undefined;
-  const existingTrash = await env.DB.prepare("SELECT id FROM todo_trash WHERE user_id = ? AND original_todo_id = ? LIMIT 1").bind(userId, todoId).first<{ id: string }>();
-  if (existingTrash) throw new Error("이미 휴지통에 같은 Todo가 있습니다.");
-
-  const [tagRows, memoRows, childRows, timeBlockRows, focusRows, dailyPlanRows] = await Promise.all([
-    rows<{ name: string }>(env.DB.prepare("SELECT t.name FROM tags t INNER JOIN todo_tags tt ON tt.tag_id = t.id WHERE tt.todo_id = ? AND t.user_id = ? ORDER BY t.name").bind(todoId, userId)),
-    rows<{ memoId: string }>(env.DB.prepare("SELECT mtl.memo_id AS memoId FROM memo_todo_links mtl INNER JOIN memos m ON m.id = mtl.memo_id WHERE mtl.todo_id = ? AND m.user_id = ?").bind(todoId, userId)),
-    rows<{ id: string }>(env.DB.prepare("SELECT id FROM todos WHERE user_id = ? AND parent_todo_id = ?").bind(userId, todoId)),
-    rows<{ id: string }>(env.DB.prepare("SELECT id FROM time_blocks WHERE user_id = ? AND todo_id = ?").bind(userId, todoId)),
-    rows<{ id: string }>(env.DB.prepare("SELECT id FROM focus_sessions WHERE user_id = ? AND todo_id = ?").bind(userId, todoId)),
-    rows<{ id: string; topTodoIdsJson: string }>(env.DB.prepare("SELECT id, top_todo_ids_json AS topTodoIdsJson FROM daily_plans WHERE user_id = ?").bind(userId)),
-  ]);
-
+  if (existing.results.length) throw new Error("이미 휴지통에 같은 Todo가 있습니다.");
+  const select = (result: D1Result<DbRow>, field: string) => result.results.map((row) => String(row[field]));
   const dailyPlanRefs: DailyPlanRef[] = [];
   const dailyPlanUpdates: Array<{ id: string; ids: string[] }> = [];
   for (const plan of dailyPlanRows) {
@@ -75,26 +82,27 @@ async function captureTodo(env: Bindings, userId: string, todoId: string): Promi
     dailyPlanRefs.push({ id: plan.id, index });
     dailyPlanUpdates.push({ id: plan.id, ids: ids.filter((id) => id !== todoId) });
   }
-
   return {
-    trashId: newId(),
-    originalTodoId: todoId,
-    title: String(todo.title || "Todo"),
-    deletedAt: nowIso(),
+    trashId: newId(), originalTodoId: todoId, title: String(todo.title || "Todo"), deletedAt: nowIso(),
     payload: {
-      todo,
-      tags: tagRows.map((row) => row.name),
-      memoIds: memoRows.map((row) => row.memoId),
-      childIds: childRows.map((row) => row.id),
-      timeBlockIds: timeBlockRows.map((row) => row.id),
-      focusSessionIds: focusRows.map((row) => row.id),
-      dailyPlanRefs,
+      todo, tags: select(tags, "name"), memoIds: select(memos, "id"), childIds: select(children, "id"),
+      timeBlockIds: select(blocks, "id"), focusSessionIds: select(sessions, "id"), dailyPlanRefs,
     },
     dailyPlanUpdates,
   };
 }
 
-async function applyTrash(env: Bindings, userId: string, captured: CapturedTrash, updateDailyPlans = true) {
+async function captureTodos(db: D1Database, userId: string, ids: string[]) {
+  const statements = ids.map((id) => captureStatements(db, userId, id));
+  const columns = statements[0].length;
+  const batch = await db.batch<DbRow>([...statements.flat(), loadDailyPlanStatement(db, userId)]);
+  const dailyPlans = batch[batch.length - 1].results as DailyPlanRow[];
+  const captured = ids.map((id, index) => capturedFromRows(id, batch.slice(index * columns, (index + 1) * columns), dailyPlans))
+    .filter((item): item is CapturedTrash => Boolean(item));
+  return { captured, dailyPlans };
+}
+
+function planTrash(env: Bindings, userId: string, captured: CapturedTrash, updateDailyPlans = true) {
   const statements: D1PreparedStatement[] = [
     env.DB.prepare("INSERT INTO todo_trash (id, user_id, original_todo_id, title, payload_json, deleted_at) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(captured.trashId, userId, captured.originalTodoId, captured.title, JSON.stringify(captured.payload), captured.deletedAt),
@@ -108,13 +116,13 @@ async function applyTrash(env: Bindings, userId: string, captured: CapturedTrash
     }
   }
   statements.push(env.DB.prepare("DELETE FROM todos WHERE id = ? AND user_id = ?").bind(captured.originalTodoId, userId));
-  await env.DB.batch(statements);
+  return statements;
 }
 
 async function trashTodo(env: Bindings, userId: string, todoId: string) {
-  const captured = await captureTodo(env, userId, todoId);
+  const { captured: [captured] } = await captureTodos(env.DB, userId, [todoId]);
   if (!captured) return undefined;
-  await applyTrash(env, userId, captured);
+  await env.DB.batch(planTrash(env, userId, captured));
   return captured;
 }
 
@@ -236,9 +244,14 @@ async function restoreTrash(env: Bindings, userId: string, trashId: string) {
     todo.title, todo.memo, todo.date, todo.due_date, todo.start_time, todo.end_time, todo.estimate_minutes,
     todo.planning_state || "SCHEDULED", todo.workflow_status || (todo.completed ? "DONE" : "TODO"), todo.priority || "MEDIUM",
     todo.completed || 0, todo.repeat || "NONE", todo.archived || 0, todo.archived_at, todo.sort_order || 0, todo.created_at || now, now,
+    todo.block_reason ?? null, todo.unblock_condition ?? null,
   ];
   const statements: D1PreparedStatement[] = [
-    env.DB.prepare("INSERT INTO todos (id, user_id, category_id, project_id, milestone_id, parent_todo_id, title, memo, date, due_date, start_time, end_time, estimate_minutes, planning_state, workflow_status, priority, completed, repeat, archived, archived_at, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(...values),
+    env.DB.prepare(`INSERT INTO todos (
+      id, user_id, category_id, project_id, milestone_id, parent_todo_id, title, memo, date, due_date,
+      start_time, end_time, estimate_minutes, planning_state, workflow_status, priority, completed,
+      repeat, archived, archived_at, sort_order, created_at, updated_at, block_reason, unblock_condition
+    ) VALUES (${values.map(() => "?").join(", ")})`).bind(...values),
   ];
 
   for (const tag of state.payload.tags) {
@@ -277,19 +290,23 @@ trashRoutes.post("/todos/bulk-trash", async (c) => {
   if (!ids.length) return c.json({ message: "휴지통으로 이동할 Todo를 선택해주세요." }, 400);
   if (ids.length > MAX_BULK_TRASH) return c.json({ message: `한 번에 최대 ${MAX_BULK_TRASH}개까지 휴지통으로 이동할 수 있습니다.` }, 400);
   try {
-    const captured = (await Promise.all(ids.map((id) => captureTodo(c.env, c.get("userId"), id)))).filter((item): item is CapturedTrash => Boolean(item));
+    const userId = c.get("userId");
+    const { captured, dailyPlans } = await captureTodos(c.env.DB, userId, ids);
+    if (!captured.length) return c.json({ ok: true, trashed: 0 });
     const selectedIds = new Set(captured.map((item) => item.originalTodoId));
     const ordered = [...captured].sort((a, b) => {
       if (a.payload.childIds.some((id) => id === b.originalTodoId)) return 1;
       if (b.payload.childIds.some((id) => id === a.originalTodoId)) return -1;
       return 0;
     });
-    const plans = await rows<{ id: string; ids: string }>(c.env.DB.prepare("SELECT id, top_todo_ids_json AS ids FROM daily_plans WHERE user_id = ?").bind(c.get("userId")));
-    for (const item of ordered) await applyTrash(c.env, c.get("userId"), item, false);
     const now = nowIso();
-    const planStatements = plans.map((plan) => c.env.DB.prepare("UPDATE daily_plans SET top_todo_ids_json = ?, updated_at = ? WHERE id = ? AND user_id = ?")
-      .bind(JSON.stringify(parseIds(plan.ids).filter((id) => !selectedIds.has(id))), now, plan.id, c.get("userId")));
-    if (planStatements.length) await c.env.DB.batch(planStatements);
+    const plans = dailyPlans.flatMap((plan) => {
+      const original = parseIds(plan.topTodoIdsJson);
+      const remaining = original.filter((id) => !selectedIds.has(id));
+      return remaining.length === original.length ? [] : [c.env.DB.prepare("UPDATE daily_plans SET top_todo_ids_json = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+        .bind(JSON.stringify(remaining), now, plan.id, userId)];
+    });
+    await c.env.DB.batch([...ordered.flatMap((item) => planTrash(c.env, userId, item, false)), ...plans]);
     return c.json({ ok: true, trashed: captured.length });
   } catch (error) {
     return c.json({ message: error instanceof Error ? error.message : "Todo를 휴지통으로 이동하지 못했습니다." }, 409);

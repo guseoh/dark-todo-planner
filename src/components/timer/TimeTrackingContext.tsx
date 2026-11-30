@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, jsonBody } from "../../lib/api/client";
+import { ApiError, api, jsonBody } from "../../lib/api/client";
 import type { ActiveTimer, TimeEntry, TimerTarget } from "../../types/timeTracking";
 
 type StartResponse = { activeTimer: ActiveTimer; serverNow: string; switchedFrom?: ActiveTimer; timeEntries: TimeEntry[] };
@@ -17,6 +17,10 @@ export type TimeTracking = {
   /** A bare string is a Todo id. */
   start: (target: string | TimerTarget) => Promise<boolean>;
   stop: () => Promise<boolean>;
+  pausedTitle: string | null;
+  pause: () => Promise<boolean>;
+  resume: () => Promise<boolean>;
+  clearPause: () => void;
   reload: () => Promise<void>;
   bump: () => void;
   /** Daily goal in minutes (0 = none), stored in planner settings. */
@@ -30,6 +34,7 @@ export const useTimeTracking = () => useContext(TimeTrackingContext);
 
 export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onChangeGoal: (minutes: number) => Promise<boolean> }): TimeTracking {
   const [active, setActive] = useState<ActiveTimer | null>(null);
+  const [paused, setPaused] = useState<{ target: TimerTarget; title: string } | null>(null);
   const [offsetMs, setOffsetMs] = useState(0);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
@@ -48,8 +53,13 @@ export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onCh
 
   useEffect(() => {
     void reload();
+    let lastRefresh = Date.now();
     // Another device or tab may have started or stopped the timer.
-    const refresh = () => { if (document.visibilityState !== "hidden") void reload(); };
+    const refresh = () => {
+      if (document.hidden || Date.now() - lastRefresh < 30_000) return;
+      lastRefresh = Date.now();
+      void reload();
+    };
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {
@@ -64,19 +74,21 @@ export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onCh
     setBusy(true);
     try {
       return await action();
-    } catch {
-      setNotice("시간 측정 요청에 실패했습니다. 연결을 확인하고 다시 시도하세요.");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) await reload();
+      setNotice(error instanceof ApiError ? error.message : "시간 측정 요청에 실패했습니다. 연결을 확인하고 다시 시도하세요.");
       return false;
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [reload]);
 
   const start = useCallback((target: string | TimerTarget) => run(async () => {
     const body = typeof target === "string" ? { todoId: target } : target;
     const result = await api<StartResponse>("/api/timer/start", { method: "POST", ...jsonBody(body) });
     setActive(result.activeTimer);
+    setPaused(null);
     setOffsetMs(Date.parse(result.serverNow) - Date.now());
     if (result.switchedFrom) {
       setNotice(`“${result.switchedFrom.todoTitle}” 측정을 마치고 “${result.activeTimer.todoTitle}”를 시작했습니다.`);
@@ -94,6 +106,18 @@ export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onCh
     return true;
   }), [run]);
 
+  const pause = useCallback(async () => {
+    if (!active) return false;
+    const target: TimerTarget | undefined = active.todoId ? { todoId: active.todoId }
+      : active.projectId ? { projectId: active.projectId, categoryId: active.categoryId }
+        : active.categoryId ? { categoryId: active.categoryId } : undefined;
+    if (!target || !await stop()) return false;
+    setPaused({ target, title: active.todoTitle });
+    return true;
+  }, [active, stop]);
+  const resume = useCallback(async () => paused && !active ? start(paused.target) : false, [active, paused, start]);
+  const clearPause = useCallback(() => setPaused(null), []);
+
   // The value is shared by every Todo row, so it must keep its identity between unrelated App renders.
   const goalRef = useRef(goal);
   goalRef.current = goal;
@@ -102,7 +126,7 @@ export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onCh
   const bump = useCallback(() => setVersion((value) => value + 1), []);
 
   return useMemo(() => ({
-    active, offsetMs, busy, version, notice, reload, start, stop, clearNotice, bump,
+    active, offsetMs, busy, version, notice, reload, start, stop, pause, resume, pausedTitle: paused?.title ?? null, clearPause, clearNotice, bump,
     dailyGoalMinutes: goal.dailyGoalMinutes, setDailyGoalMinutes,
-  }), [active, offsetMs, busy, version, notice, reload, start, stop, clearNotice, bump, goal.dailyGoalMinutes, setDailyGoalMinutes]);
+  }), [active, offsetMs, busy, version, notice, reload, start, stop, pause, resume, paused, clearPause, clearNotice, bump, goal.dailyGoalMinutes, setDailyGoalMinutes]);
 }

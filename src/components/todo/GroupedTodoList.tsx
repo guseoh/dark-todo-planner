@@ -56,6 +56,7 @@ type GroupedTodoListProps = {
   showCategoryCreator?: boolean;
   layout?: "board" | "list";
   sortableCategories?: boolean;
+  preserveOrder?: boolean;
   selectionMode?: boolean;
   selectedIds?: ReadonlySet<string>;
   onSelectTodo?: (id: string) => void;
@@ -82,7 +83,7 @@ const sortTodos = (todos: Todo[]) =>
     return b.createdAt.localeCompare(a.createdAt);
   });
 
-const buildGroups = (todos: Todo[], categories: Category[], includeEmptyCategories: boolean): TodoGroup[] => {
+const buildGroups = (todos: Todo[], categories: Category[], includeEmptyCategories: boolean, preserveOrder: boolean): TodoGroup[] => {
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const sortedCategories = [...categories].sort((a, b) => {
     const orderDiff = a.order - b.order;
@@ -92,7 +93,8 @@ const buildGroups = (todos: Todo[], categories: Category[], includeEmptyCategori
 
   const groups: TodoGroup[] = sortedCategories
     .map((category) => {
-      const groupTodos = sortTodos(todos.filter((todo) => todo.categoryId === category.id));
+      const matches = todos.filter((todo) => todo.categoryId === category.id);
+      const groupTodos = preserveOrder ? matches : sortTodos(matches);
       const completedCount = groupTodos.filter((todo) => todo.completed).length;
       return {
         category,
@@ -104,7 +106,8 @@ const buildGroups = (todos: Todo[], categories: Category[], includeEmptyCategori
     })
     .filter((group) => includeEmptyCategories || group.totalCount > 0);
 
-  const uncategorizedTodos = sortTodos(todos.filter((todo) => !todo.categoryId || !categoryMap.has(todo.categoryId)));
+  const uncategorized = todos.filter((todo) => !todo.categoryId || !categoryMap.has(todo.categoryId));
+  const uncategorizedTodos = preserveOrder ? uncategorized : sortTodos(uncategorized);
   const uncategorizedCompleted = uncategorizedTodos.filter((todo) => todo.completed).length;
   if (uncategorizedTodos.length || includeEmptyCategories) {
     groups.push({
@@ -171,6 +174,7 @@ export function GroupedTodoList({
   showCategoryCreator = true,
   layout = "board",
   sortableCategories = false,
+  preserveOrder = false,
   selectionMode = false,
   selectedIds = new Set<string>(),
   onSelectTodo,
@@ -181,7 +185,7 @@ export function GroupedTodoList({
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [categoryError, setCategoryError] = useState("");
-  const groups = useMemo(() => buildGroups(todos, categories, includeEmptyCategories), [todos, categories, includeEmptyCategories]);
+  const groups = useMemo(() => buildGroups(todos, categories, includeEmptyCategories, preserveOrder), [todos, categories, includeEmptyCategories, preserveOrder]);
   const editingCategory = useMemo(() => (editingCategoryId ? categories.find((category) => category.id === editingCategoryId) || null : null), [categories, editingCategoryId]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -256,6 +260,7 @@ export function GroupedTodoList({
     selectionMode,
     selectedIds,
     onSelectTodo,
+    onToggleGroupSelection,
   };
 
   if (!todos.length && !categories.length) {

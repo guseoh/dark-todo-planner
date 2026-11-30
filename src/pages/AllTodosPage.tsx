@@ -168,7 +168,7 @@ export function AllTodosPage({
           })); }}>{showingUnplanned ? "전체 보기" : `미계획 ${unplannedCount}개 보기`}</button>
         </div>
       ) : null}
-      <div className="relative z-20 border-b border-ui-divider bg-ui-canvas py-2 lg:sticky lg:top-[60px]">
+      <div className="relative z-20 border-b border-ui-divider bg-ui-canvas py-2 lg:sticky lg:top-14">
         <TodoFilter filters={filters} onChange={(next) => { setFilters(next); setSelectedIds(new Set()); }} categories={categories} projects={projects} />
       </div>
 
@@ -270,6 +270,7 @@ export function AllTodosPage({
         emptyTitle="조건에 맞는 Todo가 없습니다."
         emptyDescription="검색·필터를 바꾸거나 새로운 Todo를 추가해보세요."
         layout="list"
+        preserveOrder
         showCategoryCreator={false}
         selectionMode={selectionMode}
         selectedIds={selectedIds}

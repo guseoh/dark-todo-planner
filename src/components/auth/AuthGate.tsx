@@ -1,9 +1,29 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { CalendarCheck2 } from "lucide-react";
 import { api, ApiError, jsonBody } from "../../lib/api/client";
 import { clearBootstrap, discardSnapshot, startBootstrap } from "../../lib/api/bootstrap";
+import { indexedDbSnapshotStore, type Snapshot } from "../../lib/api/snapshot";
+import { OfflinePlannerView } from "./OfflinePlannerView";
+import { clearGoalsCache } from "../../hooks/useGoals";
+import { clearGithubActivityCache } from "../../hooks/useGithubActivity";
 
 type Session = { authenticated: boolean; username?: string };
+const OFFLINE_MAX_AGE_MS = 24 * 60 * 60_000;
+const isDesktop = () => isTauri() && import.meta.env.VITE_TERN_QA !== "1";
+const getNativeSessionScope = () => isDesktop()
+  ? invoke<string | null>("desktop_session_scope").catch(() => null)
+  : Promise.resolve(null);
+const isConnectivityFailure = (cause: unknown) => cause === "API 서버 연결에 실패했습니다."
+  || (cause instanceof DOMException && cause.name === "TimeoutError");
+
+const clearPlannerSession = () => {
+  clearBootstrap();
+  clearGoalsCache();
+  clearGithubActivityCache();
+  return discardSnapshot();
+};
 export function AuthGate({ children }: { children: (logout: () => Promise<void>) => ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [username, setUsername] = useState("");
@@ -13,50 +33,77 @@ export function AuthGate({ children }: { children: (logout: () => Promise<void>)
   const [submitting, setSubmitting] = useState(false);
   const [sessionError, setSessionError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [offlineSnapshot, setOfflineSnapshot] = useState<Snapshot | null>(null);
+
+  useEffect(() => {
+    if (!isTauri() || session?.authenticated !== false) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    void listen("tern-open-quick-add", () => setError("빠른 할 일 추가를 사용하려면 먼저 로그인하세요."))
+      .then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch(() => {});
+    return () => { active = false; stop?.(); };
+  }, [session?.authenticated]);
 
   useEffect(() => {
     let active = true;
     let expired = false;
     const expire = () => {
       expired = true;
-      clearBootstrap();
-      void discardSnapshot();
+      void clearPlannerSession();
+      setOfflineSnapshot(null);
       setSessionError(false);
       setSession({ authenticated: false });
     };
     window.addEventListener("auth:unauthorized", expire);
-    // A cached snapshot is not a credential. Render private data only after
-    // the server verifies the current native session.
+    // Prefetch local data without mounting the planner until the session is verified.
+    const cachedSnapshot = indexedDbSnapshotStore.read();
     setSessionError(false);
-    api<Session>("/api/auth/session").then(async (next) => {
+    api<Session>("/api/auth/session", { signal: AbortSignal.timeout(8000) }).then(async (next) => {
       if (!active || expired) return;
       if (!next.authenticated) {
-        clearBootstrap();
-        await discardSnapshot();
+        await clearPlannerSession();
       } else {
-        void startBootstrap();
+        const sessionScope = await getNativeSessionScope();
+        if (!active || expired) return;
+        void startBootstrap(undefined, undefined, undefined, { sessionScope: sessionScope ?? undefined, cachedSnapshot });
       }
-      if (active && !expired) setSession(next);
+      if (active && !expired) { setOfflineSnapshot(null); setSession(next); }
     }).catch(async (cause) => {
       if (!active || expired) return;
       if (cause instanceof ApiError && cause.status === 401) {
-        clearBootstrap();
-        await discardSnapshot();
-        if (active && !expired) setSession({ authenticated: false });
+        await clearPlannerSession();
+        if (active && !expired) { setOfflineSnapshot(null); setSession({ authenticated: false }); }
       } else {
-        // Network failures are not proof of session expiry.
-        setSessionError(true);
+        const [snapshot, scope] = isDesktop() && isConnectivityFailure(cause)
+          ? await Promise.all([cachedSnapshot, getNativeSessionScope()]) : [null, null];
+        if (!active || expired) return;
+        const age = snapshot ? Date.now() - snapshot.savedAt : Infinity;
+        if (snapshot && scope && snapshot.sessionScope === scope && age >= 0 && age < OFFLINE_MAX_AGE_MS) {
+          setOfflineSnapshot(snapshot);
+        } else {
+          setOfflineSnapshot(null);
+          setSessionError(true);
+        }
       }
     });
     return () => { active = false; window.removeEventListener("auth:unauthorized", expire); };
   }, [attempt]);
 
   useEffect(() => {
-    if (!sessionError || session) return;
+    if ((!sessionError && !offlineSnapshot) || session) return;
     const retry = () => setAttempt(n => n + 1);
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
-  }, [sessionError, session]);
+  }, [sessionError, session, offlineSnapshot]);
+
+  useEffect(() => {
+    if (!offlineSnapshot) return;
+    const expiry = window.setTimeout(() => {
+      setOfflineSnapshot(null);
+      setSessionError(true);
+    }, Math.max(0, offlineSnapshot.savedAt + OFFLINE_MAX_AGE_MS - Date.now()));
+    return () => window.clearTimeout(expiry);
+  }, [offlineSnapshot]);
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
@@ -66,7 +113,9 @@ export function AuthGate({ children }: { children: (logout: () => Promise<void>)
       const next = await api<Session>("/api/auth/login", { method: "POST", ...jsonBody({ username, password }) });
       setPassword("");
       setLogoutError("");
-      void startBootstrap();
+      const sessionScope = await getNativeSessionScope();
+      await discardSnapshot();
+      void startBootstrap(undefined, undefined, undefined, { sessionScope: sessionScope ?? undefined });
       setSession(next);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "로그인에 실패했습니다.");
@@ -75,12 +124,12 @@ export function AuthGate({ children }: { children: (logout: () => Promise<void>)
     }
   };
 
+  if (!session && offlineSnapshot) return <OfflinePlannerView snapshot={offlineSnapshot} onRetry={() => setAttempt((value) => value + 1)} />;
   const logout = async () => {
     setLogoutError("");
     try {
       await api("/api/auth/logout", { method: "POST" });
-      clearBootstrap();
-      await discardSnapshot();
+      await clearPlannerSession();
       setSession({ authenticated: false });
     } catch (cause) {
       const message = cause instanceof ApiError ? cause.message : "서버에 연결하지 못했습니다.";

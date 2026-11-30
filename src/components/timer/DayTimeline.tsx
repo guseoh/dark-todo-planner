@@ -5,6 +5,7 @@ import { useTimeEntries } from "../../hooks/useTimeEntries";
 import { formatDuration, clockLabel, entryCategoryName, entryColor, intervalOnDay, totalMs, totalsByCategory, activeAsEntry } from "../../lib/timeTracking";
 import { formatKoreanDate, todayKey } from "../../lib/date";
 import type { Category } from "../../types/category";
+import type { Todo } from "../../types/todo";
 import type { TimeEntry } from "../../types/timeTracking";
 import { useNowMs } from "./ElapsedClock";
 import { TimeEntryModal } from "./TimeEntryModal";
@@ -13,7 +14,7 @@ import { useTimeTracking } from "./TimeTrackingContext";
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 /** The whole planner day (03:00 → 03:00) split into hours, with measured time coloured by category. */
-export function DayTimeline({ date, categories }: { date: string; categories: Category[] }) {
+export function DayTimeline({ date, categories, todos }: { date: string; categories: Category[]; todos?: Todo[] }) {
   const timer = useTimeTracking();
   const { entries, loaded, error, create, update, remove } = useTimeEntries(date, date);
   const [editing, setEditing] = useState<TimeEntry | "new" | null>(null);
@@ -94,7 +95,7 @@ export function DayTimeline({ date, categories }: { date: string; categories: Ca
       {loaded && !all.length ? <p className="text-xs text-ui-muted">Todo의 ▶ 버튼으로 측정하거나 “기록 추가”로 직접 입력할 수 있습니다.</p> : null}
 
       {editing ? (
-        <TimeEntryModal entry={editing === "new" ? undefined : editing} categories={categories}
+        <TimeEntryModal entry={editing === "new" ? undefined : editing} categories={categories} todos={todos}
           defaultStart={defaults.start} defaultEnd={defaults.end}
           onClose={() => setEditing(null)} onCreate={create} onUpdate={update} onDelete={remove} />
       ) : null}

@@ -12,8 +12,12 @@ const normalizeGoalInput = (input: Partial<Goal> & { title: string }) => ({
 
 // The first load, the deferred load and the Today rail all ask for goals at about the same time.
 let goalsInFlight: Promise<Goal[]> | null = null;
+export const clearGoalsCache = () => { goalsInFlight = null; };
 const fetchGoals = () => {
-  if (!goalsInFlight) goalsInFlight = apiAllPages<Goal>("/api/goals", "goals").finally(() => { goalsInFlight = null; });
+  if (!goalsInFlight) {
+    const pending = apiAllPages<Goal>("/api/goals", "goals").finally(() => { if (goalsInFlight === pending) goalsInFlight = null; });
+    goalsInFlight = pending;
+  }
   return goalsInFlight;
 };
 

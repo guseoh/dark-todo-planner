@@ -8,6 +8,7 @@ const MAX_QUEUE_SIZE = 250;
 export const OFFLINE_TODO_QUEUE_CHANGED = "offline-todo-queue:changed";
 export const OFFLINE_TODO_SYNC_REQUEST = "offline-todo-queue:sync-request";
 export const OFFLINE_TODO_SYNCED = "offline-todo-queue:synced";
+export const OFFLINE_TODO_DISCARDED = "offline-todo-queue:discarded";
 
 export type TodoMutationKind = "CREATE" | "UPDATE" | "BULK_UPDATE" | "TRASH" | "BULK_TRASH";
 export type TodoMutationState = "PENDING" | "FAILED";
@@ -22,6 +23,7 @@ export type QueuedTodoMutation = {
   attempts: number;
   state: TodoMutationState;
   lastError?: string;
+  nextAttemptAt?: number;
 };
 
 export type OfflineTodoQueueSummary = {
@@ -104,17 +106,44 @@ export const getOfflineTodoQueueSummary = async () => {
 };
 
 export async function queueTodoMutation(input: Pick<QueuedTodoMutation, "kind" | "method" | "path" | "body">) {
-  const existing = await listTodoMutations();
-  if (existing.length >= MAX_QUEUE_SIZE) throw new Error(`오프라인 변경은 최대 ${MAX_QUEUE_SIZE}개까지 보관할 수 있습니다. 먼저 온라인에서 동기화해주세요.`);
   const mutation: QueuedTodoMutation = {
     ...input,
     createdAt: new Date().toISOString(),
     attempts: 0,
     state: "PENDING",
   };
-  const id = await withStore<IDBValidKey>("readwrite", (store) => store.add(mutation));
+  let id: number | undefined;
+  let limitReached = false;
+  await withStore<QueuedTodoMutation[]>("readwrite", (store) => {
+    const read = store.getAll();
+    read.addEventListener("success", () => {
+      const existing = read.result as QueuedTodoMutation[];
+      const identifiers = todoMutationIds(mutation);
+      const todoId = identifiers.length === 1 ? identifiers[0] : undefined;
+      const chain = todoId ? existing.filter((queued) => todoMutationIds(queued).includes(todoId)) : [];
+      const tail = chain[chain.length - 1];
+      const touchesOtherTodo = todoId && existing.some((queued) => {
+        const body = queued.body as { parentTodoId?: unknown } | undefined;
+        return body?.parentTodoId === todoId;
+      });
+      if (!activeFlush && input.kind === "TRASH" && tail && chain[0]?.kind === "CREATE" && !touchesOtherTodo
+        && chain.every((queued) => queued.attempts === 0 && todoMutationIds(queued).length === 1 && (queued.kind === "CREATE" || queued.kind === "UPDATE"))) {
+        chain.forEach((queued) => { if (queued.id !== undefined) store.delete(queued.id); });
+      } else if (!activeFlush && input.kind === "UPDATE" && tail?.kind === "UPDATE" && tail.path === input.path && tail.state === "PENDING" && tail.attempts === 0) {
+        id = tail.id;
+        store.put({ ...mutation, id });
+      } else if (existing.length >= MAX_QUEUE_SIZE) {
+        limitReached = true;
+      } else {
+        const added = store.add(mutation);
+        added.onsuccess = () => { id = Number(added.result); };
+      }
+    });
+    return read;
+  });
+  if (limitReached) throw new Error(`오프라인 변경은 최대 ${MAX_QUEUE_SIZE}개까지 보관할 수 있습니다. 먼저 온라인에서 동기화해주세요.`);
   emit(OFFLINE_TODO_QUEUE_CHANGED);
-  return { ...mutation, id: Number(id) };
+  return { ...mutation, id };
 }
 
 const deleteMutation = async (id: number) => {
@@ -125,18 +154,38 @@ const updateMutation = async (mutation: QueuedTodoMutation) => {
   await withStore<IDBValidKey>("readwrite", (store) => store.put(mutation));
 };
 
-export async function retryFailedTodoMutations() {
+export async function retryFailedTodoMutations(id?: number) {
   const mutations = await listTodoMutations();
   let changed = 0;
   for (const mutation of mutations) {
-    if (!mutation.id || mutation.state !== "FAILED") continue;
+    if (!mutation.id || mutation.state !== "FAILED" || (id !== undefined && mutation.id !== id)) continue;
     mutation.state = "PENDING";
     mutation.lastError = undefined;
+    mutation.attempts = 0;
+    mutation.nextAttemptAt = undefined;
     await updateMutation(mutation);
     changed += 1;
   }
   if (changed > 0) emit(OFFLINE_TODO_QUEUE_CHANGED);
   return changed;
+}
+
+export async function discardFailedTodoMutation(id: number) {
+  const mutation = (await listTodoMutations()).find((item) => item.id === id && item.state === "FAILED");
+  if (!mutation) return false;
+  await deleteMutation(id);
+  emit(OFFLINE_TODO_QUEUE_CHANGED);
+  emit(OFFLINE_TODO_DISCARDED);
+  return true;
+}
+
+export function todoMutationIds(mutation: QueuedTodoMutation): string[] {
+  if (mutation.kind === "BULK_TRASH" || mutation.kind === "BULK_UPDATE") {
+    const ids = (mutation.body as { ids?: unknown } | undefined)?.ids;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  }
+  const match = mutation.path.match(/^\/api\/(?:offline\/)?todos\/([^/]+)(?:\/|$)/);
+  return match ? [match[1]] : [];
 }
 
 export const isRetryableTodoMutationError = (error: unknown) =>
@@ -153,6 +202,8 @@ const sendMutation = async (mutation: QueuedTodoMutation) => {
 };
 
 let activeFlush: Promise<OfflineTodoFlushResult> | null = null;
+let scheduledRetry: ReturnType<typeof setTimeout> | undefined;
+const retryDelays = [5000, 15000, 45000];
 export function flushTodoMutationQueue(): Promise<OfflineTodoFlushResult> {
   if (activeFlush) return activeFlush;
   activeFlush = flushOnce().finally(() => { activeFlush = null; });
@@ -160,16 +211,31 @@ export function flushTodoMutationQueue(): Promise<OfflineTodoFlushResult> {
 }
 
 async function flushOnce(): Promise<OfflineTodoFlushResult> {
+  clearTimeout(scheduledRetry);
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     const summary = await getOfflineTodoQueueSummary();
     return { flushed: 0, remaining: summary.total, blocked: false };
   }
 
   const mutations = await listTodoMutations();
+  const held = new Set<string>();
+  let retryAt = Infinity;
   let flushed = 0;
+  let blocked = false;
   for (const mutation of mutations) {
     if (!mutation.id) continue;
-    if (mutation.state === "FAILED") return { flushed, remaining: mutations.length - flushed, blocked: true };
+    const ids = todoMutationIds(mutation);
+    const parent = (mutation.body as { parentTodoId?: unknown } | undefined)?.parentTodoId;
+    if (mutation.state === "FAILED" || ids.some((id) => held.has(id)) || (typeof parent === "string" && held.has(parent))) {
+      ids.forEach((id) => held.add(id));
+      blocked ||= mutation.state === "FAILED";
+      continue;
+    }
+    if (mutation.nextAttemptAt && mutation.nextAttemptAt > Date.now()) {
+      retryAt = Math.min(retryAt, mutation.nextAttemptAt);
+      ids.forEach((id) => held.add(id));
+      continue;
+    }
     try {
       await sendMutation(mutation);
       await deleteMutation(mutation.id);
@@ -188,18 +254,27 @@ async function flushOnce(): Promise<OfflineTodoFlushResult> {
         mutation.lastError = error.message;
         await updateMutation(mutation);
         emit(OFFLINE_TODO_QUEUE_CHANGED);
-        return { flushed, remaining: mutations.length - flushed, blocked: true };
+        ids.forEach((id) => held.add(id));
+        blocked = true;
+        continue;
       }
       mutation.attempts += 1;
       mutation.lastError = error instanceof Error ? error.message : "네트워크 동기화에 실패했습니다.";
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) break;
+      const wait = retryDelays[Math.min(mutation.attempts - 1, retryDelays.length - 1)];
+      const retryAfter = error instanceof ApiError ? (error.retryAfter ?? 0) * 1000 : 0;
+      mutation.nextAttemptAt = Date.now() + Math.max(wait, retryAfter);
+      retryAt = Math.min(retryAt, mutation.nextAttemptAt);
       await updateMutation(mutation);
       emit(OFFLINE_TODO_QUEUE_CHANGED);
-      return { flushed, remaining: mutations.length - flushed, blocked: false };
+      ids.forEach((id) => held.add(id));
+      if (!(error instanceof ApiError)) break;
     }
   }
 
   if (flushed > 0) emit(OFFLINE_TODO_SYNCED);
-  return { flushed, remaining: 0, blocked: false };
+  if (Number.isFinite(retryAt)) scheduledRetry = setTimeout(requestOfflineTodoSync, Math.max(0, retryAt - Date.now()));
+  return { flushed, remaining: mutations.length - flushed, blocked };
 }
 
 export const requestOfflineTodoSync = () => emit(OFFLINE_TODO_SYNC_REQUEST);

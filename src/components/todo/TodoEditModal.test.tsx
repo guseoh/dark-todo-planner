@@ -16,9 +16,9 @@ describe("todo edit dialog", () => {
     expect(html).toContain("마감일");
   });
 
-  it("hides the due date field only when a caller opts out", () => {
-    const html = renderToStaticMarkup(<TodoEditModal hideDueDate todo={todo} onClose={noop} onSave={noop} />);
-    expect(html).not.toContain("마감일");
+  it("offers a memo field with a 5000 character limit", () => {
+    const html = renderToStaticMarkup(<TodoEditModal todo={todo} onClose={noop} onSave={noop} />);
+    expect(html).toMatch(/메모\s*<textarea[^>]*maxLength="5000"/i);
   });
 
   it("keeps save and cancel in a sticky footer with one name for the blocked status", () => {

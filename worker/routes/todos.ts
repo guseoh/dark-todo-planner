@@ -165,7 +165,7 @@ todoRoutes.post("/todos", async (c) => {
   input.categoryId = await inheritProjectCategory(db, userId, input);
   if (input.categoryId) { const [category] = await db.select({ id: categories.id }).from(categories).where(and(eq(categories.id, input.categoryId), eq(categories.userId, userId))); if (!category) return c.json({ message: "카테고리를 찾을 수 없습니다." }, 400); }
   const linkError = await validatePlanningLinks(db, userId, input); if (linkError) return c.json({ message: linkError }, 400);
-  const [maximum] = await db.select({ value: max(todos.order) }).from(todos).where(and(eq(todos.userId, userId), input.categoryId ? eq(todos.categoryId, input.categoryId) : sql`${todos.categoryId} IS NULL`)); const now = nowIso();
+  const now = nowIso();
   const completed = input.completed || input.workflowStatus === "DONE";
   const row = {
     id: newId(), userId, categoryId: input.categoryId || null, projectId: input.projectId || null, milestoneId: input.milestoneId || null, parentTodoId: input.parentTodoId || null,
@@ -173,9 +173,12 @@ todoRoutes.post("/todos", async (c) => {
     date: input.date, dueDate: optional(input.dueDate), startTime: optional(input.startTime), endTime: optional(input.endTime), estimateMinutes: null,
     referenceUrl: optional(input.referenceUrl), referenceLabel: input.referenceUrl ? optional(input.referenceLabel) : null,
     planningState: input.planningState, workflowStatus: completed ? "DONE" as const : input.workflowStatus, priority: input.priority, completed,
-    repeat: "NONE" as const, archived: input.archived || false, archivedAt: input.archived ? now : null, order: input.order ?? (maximum.value ?? -1) + 1, createdAt: now, updatedAt: now,
+    repeat: "NONE" as const, archived: input.archived || false, archivedAt: input.archived ? now : null,
+    order: input.order ?? sql<number>`(SELECT COALESCE(MAX(sort_order), -1) + 1 FROM todos WHERE user_id = ${userId})`,
+    createdAt: now, updatedAt: now,
   };
-  await db.insert(todos).values(row); return c.json({ todo: (await serializeTodos(db, [row]))[0] }, 201);
+  const [saved] = await db.insert(todos).values(row).returning();
+  return c.json({ todo: (await serializeTodos(db, [saved]))[0] }, 201);
 });
 
 todoRoutes.post("/todos/bulk-delete", async (c) => {

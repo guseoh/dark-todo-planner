@@ -13,6 +13,7 @@ export type Memo = {
 };
 
 export type MemoInput = {
+  createId?: string;
   title?: string;
   content: string;
   color?: string;

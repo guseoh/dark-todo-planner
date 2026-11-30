@@ -34,6 +34,7 @@ export const projects = sqliteTable("projects", {
   icon: text("icon"),
   startDate: text("start_date"),
   targetDate: text("target_date"),
+  resourcesJson: text("resources_json").notNull().default("[]"),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   archivedAt: text("archived_at"),
   order: integer("sort_order").notNull().default(0),
@@ -194,12 +195,26 @@ export const musicLinks = sqliteTable("music_links", {
   ...timestamps,
 }, (table) => [index("music_links_user_updated_idx").on(table.userId, table.updatedAt)]);
 
-export const focusSessions = sqliteTable("focus_sessions", {
-  id: text("id").primaryKey(), userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  todoId: text("todo_id").references(() => todos.id, { onDelete: "set null" }), todoTitle: text("todo_title"),
-  mode: text("mode", { enum: ["FOCUS", "SHORT_BREAK", "LONG_BREAK"] }).notNull(), durationMinutes: integer("duration_minutes").notNull(),
-  startedAt: text("started_at").notNull(), endedAt: text("ended_at").notNull(), completed: integer("completed", { mode: "boolean" }).notNull().default(true), createdAt: text("created_at").notNull(),
-}, (table) => [index("focus_sessions_user_started_idx").on(table.userId, table.startedAt), index("focus_sessions_todo_idx").on(table.todoId)]);
+export const todoTrash = sqliteTable("todo_trash", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  originalTodoId: text("original_todo_id").notNull(),
+  title: text("title").notNull(),
+  payloadJson: text("payload_json").notNull(),
+  deletedAt: text("deleted_at").notNull(),
+}, (table) => [
+  uniqueIndex("todo_trash_user_original_uidx").on(table.userId, table.originalTodoId),
+  index("todo_trash_user_deleted_idx").on(table.userId, table.deletedAt),
+]);
+
+export const todoActivity = sqliteTable("todo_activity", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  todoId: text("todo_id").notNull().references(() => todos.id, { onDelete: "cascade" }),
+  action: text("action", { enum: ["CREATED", "UPDATED"] }).notNull(),
+  changesJson: text("changes_json").notNull().default("{}"),
+  createdAt: text("created_at").notNull(),
+}, (table) => [index("todo_activity_user_todo_created_idx").on(table.userId, table.todoId, table.createdAt)]);
 
 export const timerSettings = sqliteTable("timer_settings", {
   id: text("id").primaryKey(), userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }).unique(),

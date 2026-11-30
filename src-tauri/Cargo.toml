@@ -1,6 +1,6 @@
 [package]
 name = "tern"
-version = "0.5.0"
+version = "0.5.5"
 description = "Tern Windows desktop planner"
 authors = ["guseoh"]
 edition = "2021"
@@ -22,8 +22,11 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.12", features = ["cookies", "native-tls"], default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tauri-plugin-global-shortcut = "2"
 url = "2"
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-notification = "2"
+tauri-plugin-autostart = "2"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }

@@ -4,11 +4,14 @@ import type { Bindings, Variables } from "../types";
 import { nowIso } from "../utils";
 
 type WorkflowTodo = { id: string; title: string; completed: number; archived: number; workflowStatus: string };
-type ReminderRow = { remindAt: string; status: "PENDING" | "SENT" | "CANCELLED"; sentAt: string | null };
+type ReminderRow = { remindAt: string; status: "PENDING" | "SENT" | "CANCELLED"; sentAt: string | null; deliveryMode: "DISCORD" | "DESKTOP" | "BOTH" };
 
 export const todoWorkflowRoutes = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 const dependencyInputSchema = z.object({ blockingTodoId: z.string().trim().min(1).max(128) });
-const reminderInputSchema = z.object({ remindAt: z.union([z.iso.datetime({ offset: true }), z.null()]) });
+const reminderInputSchema = z.object({
+  remindAt: z.union([z.iso.datetime({ offset: true }), z.null()]),
+  deliveryMode: z.enum(["DISCORD", "DESKTOP", "BOTH"]).optional(),
+});
 
 const findTodo = (db: D1Database, userId: string, id: string) =>
   db.prepare("SELECT id, title, completed, archived, workflow_status AS workflowStatus FROM todos WHERE id = ? AND user_id = ? LIMIT 1").bind(id, userId).first<WorkflowTodo>();
@@ -20,7 +23,7 @@ todoWorkflowRoutes.get("/todos/:id/workflow", async (c) => {
     db.prepare("SELECT t.id, t.title, t.completed, t.workflow_status AS workflowStatus FROM todo_dependencies d JOIN todos t ON t.id = d.blocking_todo_id WHERE d.user_id = ? AND d.blocked_todo_id = ? ORDER BY d.created_at, t.title").bind(userId, todoId).all(),
     db.prepare("SELECT t.id, t.title, t.completed, t.workflow_status AS workflowStatus FROM todo_dependencies d JOIN todos t ON t.id = d.blocked_todo_id WHERE d.user_id = ? AND d.blocking_todo_id = ? ORDER BY d.created_at, t.title").bind(userId, todoId).all(),
     db.prepare("SELECT id, action, changes_json AS changesJson, created_at AS createdAt FROM todo_activity WHERE user_id = ? AND todo_id = ? ORDER BY created_at DESC, id DESC LIMIT 30").bind(userId, todoId).all<{ id: string; action: string; changesJson: string; createdAt: string }>(),
-    db.prepare("SELECT remind_at AS remindAt, status, sent_at AS sentAt FROM todo_reminders WHERE user_id = ? AND todo_id = ? LIMIT 1").bind(userId, todoId).first<ReminderRow>(),
+    db.prepare("SELECT remind_at AS remindAt, status, sent_at AS sentAt, delivery_mode AS deliveryMode FROM todo_reminders WHERE user_id = ? AND todo_id = ? LIMIT 1").bind(userId, todoId).first<ReminderRow>(),
   ]);
   return c.json({
     blockers: blockers.results,
@@ -65,7 +68,7 @@ todoWorkflowRoutes.put("/todos/:id/reminder", async (c) => {
   const db = c.env.DB, userId = c.get("userId"), todoId = c.req.param("id");
   const todo = await findTodo(db, userId, todoId);
   if (!todo) return c.json({ message: "Todo를 찾을 수 없습니다." }, 404);
-  const { remindAt: inputRemindAt } = reminderInputSchema.parse(await c.req.json());
+  const { remindAt: inputRemindAt, deliveryMode } = reminderInputSchema.parse(await c.req.json());
   if (inputRemindAt === null || inputRemindAt === "") {
     await db.prepare("UPDATE todo_reminders SET status = 'CANCELLED', claim_token = NULL, claimed_at = NULL, updated_at = ? WHERE user_id = ? AND todo_id = ?").bind(nowIso(), userId, todoId).run();
     return c.json({ ok: true });
@@ -74,9 +77,21 @@ todoWorkflowRoutes.put("/todos/:id/reminder", async (c) => {
   const remindAt = typeof inputRemindAt === "string" && Number.isFinite(Date.parse(inputRemindAt)) ? new Date(inputRemindAt).toISOString() : "";
   if (!remindAt || Date.parse(remindAt) <= Date.now()) return c.json({ message: "미래 시각을 선택해주세요." }, 400);
   const now = nowIso();
-  await db.prepare(`INSERT INTO todo_reminders (id, user_id, todo_id, remind_at, channel, status, sent_at, claim_token, claimed_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'DISCORD', 'PENDING', NULL, NULL, NULL, ?, ?)
-    ON CONFLICT(todo_id) DO UPDATE SET remind_at = excluded.remind_at, channel = 'DISCORD', status = 'PENDING', sent_at = NULL, claim_token = NULL, claimed_at = NULL, updated_at = excluded.updated_at
-    WHERE todo_reminders.user_id = excluded.user_id`).bind(crypto.randomUUID(), userId, todoId, remindAt, now, now).run();
+  await db.prepare(`INSERT INTO todo_reminders (id, user_id, todo_id, remind_at, channel, status, sent_at, claim_token, claimed_at, created_at, updated_at, delivery_mode)
+    VALUES (?, ?, ?, ?, 'DISCORD', 'PENDING', NULL, NULL, NULL, ?, ?, COALESCE(?, 'DISCORD'))
+    ON CONFLICT(todo_id) DO UPDATE SET remind_at = excluded.remind_at, channel = 'DISCORD', status = 'PENDING', sent_at = NULL, claim_token = NULL, claimed_at = NULL, updated_at = excluded.updated_at,
+      delivery_mode = COALESCE(?, todo_reminders.delivery_mode)
+    WHERE todo_reminders.user_id = excluded.user_id`).bind(crypto.randomUUID(), userId, todoId, remindAt, now, now, deliveryMode ?? null, deliveryMode ?? null).run();
   return c.json({ ok: true, remindAt });
+});
+
+todoWorkflowRoutes.get("/desktop/reminders", async (c) => {
+  const now = Date.now();
+  const due = await c.env.DB.prepare(`SELECT r.id, r.todo_id AS todoId, t.title, r.remind_at AS remindAt
+    FROM todo_reminders r JOIN todos t ON t.id = r.todo_id AND t.user_id = r.user_id
+    WHERE r.user_id = ? AND r.delivery_mode IN ('DESKTOP', 'BOTH') AND r.status != 'CANCELLED'
+      AND t.completed = 0 AND t.archived = 0 AND r.remind_at > ? AND r.remind_at <= ?
+    ORDER BY r.remind_at DESC LIMIT 100`)
+    .bind(c.get("userId"), new Date(now - 24 * 60 * 60_000).toISOString(), new Date(now).toISOString()).all();
+  return c.json({ reminders: due.results });
 });

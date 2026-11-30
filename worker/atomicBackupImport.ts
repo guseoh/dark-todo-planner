@@ -2,27 +2,20 @@ import { Hono } from "hono";
 import { BACKUP_VERSION, BackupFormatError, SUPPORTED_BACKUP_VERSIONS } from "./backupFormat";
 import { restoreRound2Backup } from "./backupRound2";
 import { validateFullRestoreBackup } from "./backupRestoreValidation";
-import { planCoreBackupImport } from "./routes/backup";
+import { addBulkInsert, planCoreBackupImport } from "./routes/backup";
+import { parseRoutineDays } from "./routes/routines";
 import type { Bindings, Variables } from "./types";
 import { nowIso } from "./utils";
 
 type Entry = Record<string, unknown>;
 type AppEnv = { Bindings: Bindings; Variables: Variables };
-const MAX_ATOMIC_STATEMENTS = 50;
+const MAX_ATOMIC_STATEMENTS = 250;
 const row = (value: unknown): Entry => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Entry : {};
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const timestamp = (value: unknown, now: string) => typeof value === "string" && value ? value : now;
 const date = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
 const priority = (value: unknown) => value === "LOW" || value === "MEDIUM" || value === "HIGH" ? value : "MEDIUM";
 const records = (root: Entry, key: string): Entry[] => root[key] as Entry[];
-
-const referenceUrl = (value: unknown) => {
-  if (typeof value !== "string" || !value.trim() || value.length > 2048) return "";
-  try {
-    const parsed = new URL(value.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "";
-  } catch { return ""; }
-};
 
 /** Build all dependent writes first. NO D1 writes may happen during planning. */
 export async function planAtomicFullBackupRestore(env: Bindings, userId: string, input: unknown) {
@@ -34,9 +27,23 @@ export async function planAtomicFullBackupRestore(env: Bindings, userId: string,
   const extension = await restoreRound2Backup(env, userId, backup, extensionStatements);
 
   const statements: D1PreparedStatement[] = [
+    env.DB.prepare("DELETE FROM todo_reminders WHERE user_id = ?").bind(userId),
     ...core.statements,
     ...extensionStatements,
   ];
+  const reminders = (backup.todoReminders ?? []) as Entry[];
+  const reminderTime = (value: unknown) => new Date(value as string).toISOString();
+  addBulkInsert(env, statements, "todo_reminders",
+    ["id", "user_id", "todo_id", "remind_at", "channel", "status", "sent_at", "created_at", "updated_at", "delivery_mode"],
+    reminders.map((item) => {
+      const remindAt = reminderTime(item.remindAt);
+      const expired = item.status === "PENDING" && remindAt <= now;
+      return [
+        item.id as string, userId, item.todoId as string, remindAt, item.channel as string,
+        expired ? "CANCELLED" : item.status as string, item.sentAt == null ? null : reminderTime(item.sentAt),
+        reminderTime(item.createdAt), expired ? now : reminderTime(item.updatedAt), (item.deliveryMode as string | undefined) ?? "DISCORD",
+      ];
+    }));
 
   // Routines are recreated after projects, categories, and todos exist.
   const routines = records(backup, "routineTemplates");
@@ -50,28 +57,26 @@ export async function planAtomicFullBackupRestore(env: Bindings, userId: string,
     env.DB.prepare("DELETE FROM routine_template_items WHERE routine_id IN (SELECT id FROM routine_templates WHERE user_id = ?)").bind(userId),
     env.DB.prepare("DELETE FROM routine_templates WHERE user_id = ?").bind(userId),
   );
-  for (const r of routines) {
-    statements.push(env.DB.prepare(
-      "INSERT INTO routine_templates (id, user_id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).bind(text(r.id, 120), userId, text(r.name, 80), text(r.description, 500) || null, timestamp(r.createdAt, now), timestamp(r.updatedAt, now)));
-  }
-  for (const item of items) {
-    const projectId = text(item.projectId, 120);
-    const categoryId = text(item.categoryId, 120);
-    statements.push(env.DB.prepare(
-      "INSERT INTO routine_template_items (id, routine_id, title, priority, project_id, category_id, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(
-      text(item.id, 120), text(item.routineId, 120), text(item.title, 240), priority(item.priority),
-      projectIds.has(projectId) ? projectId : null, categoryIds.has(categoryId) ? categoryId : null,
-      typeof item.sortOrder === "number" ? Math.max(0, Math.trunc(item.sortOrder)) : 0,
-      timestamp(item.createdAt, now), timestamp(item.updatedAt, now),
-    ));
-  }
-  for (const run of runs) {
-    statements.push(env.DB.prepare(
-      "INSERT INTO routine_runs (id, routine_id, target_date, created_at) VALUES (?, ?, ?, ?)",
-    ).bind(text(run.id, 120), text(run.routineId, 120), date(run.targetDate), timestamp(run.createdAt, now)));
-  }
+  addBulkInsert(env, statements, "routine_templates", ["id", "user_id", "name", "description", "created_at", "updated_at", "auto_run_days"],
+    routines.map((r) => {
+      const days = parseRoutineDays(r.autoRunDays);
+      return [text(r.id, 120), userId, text(r.name, 80), text(r.description, 500) || null, timestamp(r.createdAt, now), timestamp(r.updatedAt, now), days.length ? JSON.stringify(days) : null];
+    }));
+  addBulkInsert(env, statements, "routine_template_items",
+    ["id", "routine_id", "title", "priority", "project_id", "category_id", "estimate_minutes", "sort_order", "created_at", "updated_at"],
+    items.map((item) => {
+      const projectId = text(item.projectId, 120);
+      const categoryId = text(item.categoryId, 120);
+      return [
+        text(item.id, 120), text(item.routineId, 120), text(item.title, 240), priority(item.priority),
+        projectIds.has(projectId) ? projectId : null, categoryIds.has(categoryId) ? categoryId : null,
+        typeof item.estimateMinutes === "number" ? item.estimateMinutes : null,
+        typeof item.sortOrder === "number" ? Math.max(0, Math.trunc(item.sortOrder)) : 0,
+        timestamp(item.createdAt, now), timestamp(item.updatedAt, now),
+      ];
+    }));
+  addBulkInsert(env, statements, "routine_runs", ["id", "routine_id", "target_date", "created_at"],
+    runs.map((run) => [text(run.id, 120), text(run.routineId, 120), date(run.targetDate), timestamp(run.createdAt, now)]));
 
   const scratchpad = row(backup.scratchpad);
   statements.push(env.DB.prepare(
@@ -79,16 +84,6 @@ export async function planAtomicFullBackupRestore(env: Bindings, userId: string,
      VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at`,
   ).bind(userId, scratchpad.content, now, now));
-
-  let todoReferenceLinks = 0;
-  for (const todo of records(backup, "todos")) {
-    const url = referenceUrl(todo.referenceUrl);
-    if (!url) continue;
-    statements.push(env.DB.prepare(
-      "UPDATE todos SET reference_url = ?, reference_label = ? WHERE id = ? AND user_id = ?",
-    ).bind(url, text(todo.referenceLabel, 80) || null, todo.id, userId));
-    todoReferenceLinks++;
-  }
 
   // D1 batch() is one SQLite transaction. Splitting/chunking this list into
   // several batches would silently reintroduce the partial-restore problem.
@@ -108,7 +103,7 @@ export async function planAtomicFullBackupRestore(env: Bindings, userId: string,
       imported: {
         ...core.result.imported, ...extension.imported,
         routineTemplates: routines.length, routineTemplateItems: items.length, routineRuns: runs.length,
-        todoReferenceLinks, scratchpad: 1,
+        todoReminders: reminders.length, scratchpad: 1,
       },
     },
   };

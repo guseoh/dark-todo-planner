@@ -89,7 +89,7 @@ export function TodayPlanningRail({ todos, goals, dueSoonDays, onAddGoal, onUpda
           })}
         </div>
       </section>
-      <TodayTimeCard />
+      <TodayTimeCard todos={todos} />
       <GoalChecklist title="주간 목표" type="WEEKLY" addDefaults={{ weekStartDate: start, weekEndDate: end, dueDate: end }}
         goals={goals.filter((goal) => goal.type === "WEEKLY" && (!goal.weekStartDate || goal.weekStartDate <= end) && (!goal.weekEndDate || goal.weekEndDate >= start))}
         placeholder="주간 목표 추가" emptyTitle="이번 주 목표가 아직 없습니다." layout="stacked" onAdd={onAddGoal}

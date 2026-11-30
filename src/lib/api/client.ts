@@ -13,8 +13,7 @@ const resolveApiPath = (path: string) => /^https?:\/\//.test(path) ? path : `${A
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = options.method ?? "GET";
-  // Housekeeping (carry-over) is not a user edit and reloads Todos itself, so it must not invalidate the startup answer.
-  if (method !== "GET" && !/^\/api\/(auth\/|planner-automations\/)/.test(path)) noteMutation();
+  if (method !== "GET" && /^\/api\/(?:categories|todos|offline\/todos|projects|goals|memos|milestones|project-decisions|planner-settings|routines|trash\/todos|backup\/import)(?:\/|\?|$)/.test(path)) noteMutation();
   if (method === "GET" && !options.signal) {
     const primed = await takePrimed<T>(path);
     if (primed !== undefined) return primed;

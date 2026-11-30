@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { CalendarCheck2, CalendarPlus2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { addDays } from "date-fns";
 import { api, jsonBody } from "../../lib/api/client";
-import { todayKey } from "../../lib/date";
+import { parseDateKey, todayKey, toDateKey } from "../../lib/date";
 import type { Category } from "../../types/category";
 import type { Project } from "../../types/project";
 import { Modal } from "../common/Modal";
@@ -13,6 +14,7 @@ type RoutineItem = {
   projectId?: string | null;
   categoryId?: string | null;
   order?: number;
+  estimateMinutes?: number | null;
 };
 
 export type Routine = {
@@ -20,6 +22,7 @@ export type Routine = {
   name: string;
   description?: string | null;
   lastRunDate?: string | null;
+  autoRunDays?: number[];
   items: RoutineItem[];
   createdAt: string;
   updatedAt: string;
@@ -31,9 +34,11 @@ type DraftItem = {
   priority: "LOW" | "MEDIUM" | "HIGH";
   projectId: string;
   categoryId: string;
+  estimateMinutes: string;
 };
 
-const newItem = (): DraftItem => ({ key: crypto.randomUUID(), title: "", priority: "MEDIUM", projectId: "", categoryId: "" });
+const newItem = (): DraftItem => ({ key: crypto.randomUUID(), title: "", priority: "MEDIUM", projectId: "", categoryId: "", estimateMinutes: "" });
+const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const messageOf = (error: unknown) => error instanceof Error ? error.message : "요청을 처리하지 못했습니다.";
 
 export function RoutinePanel({ categories, projects, onTodosCreated }: { categories: Category[]; projects: Project[]; onTodosCreated: () => unknown | Promise<unknown> }) {
@@ -45,6 +50,9 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
   const [items, setItems] = useState<DraftItem[]>([newItem()]);
   const [saving, setSaving] = useState(false);
   const [runningId, setRunningId] = useState("");
+  const [autoRunDays, setAutoRunDays] = useState<number[]>([]);
+  const [runTarget, setRunTarget] = useState<Routine | null>(null);
+  const [targetDate, setTargetDate] = useState("");
   const [message, setMessage] = useState("");
 
   const activeProjects = useMemo(() => projects.filter((project) => !project.archived), [projects]);
@@ -63,6 +71,7 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
 
   const openCreate = () => {
     setEditing("new"); setName(""); setDescription(""); setItems([newItem()]); setMessage("");
+    setAutoRunDays([]);
   };
 
   const openEdit = (routine: Routine) => {
@@ -70,7 +79,9 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
     setItems(routine.items.map((item) => ({
       key: item.id || crypto.randomUUID(), title: item.title, priority: item.priority,
       projectId: item.projectId || "", categoryId: item.categoryId || "",
+      estimateMinutes: item.estimateMinutes ? String(item.estimateMinutes) : "",
     })));
+    setAutoRunDays(routine.autoRunDays ?? []);
     setMessage("");
   };
 
@@ -81,9 +92,11 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
     setSaving(true); setMessage("");
     const body = {
       name: name.trim(), description: description.trim() || null,
+      autoRunDays,
       items: validItems.map((item) => ({
         title: item.title.trim(), priority: item.priority,
         projectId: item.projectId || null, categoryId: item.categoryId || null,
+        estimateMinutes: item.estimateMinutes ? Number(item.estimateMinutes) : null,
       })),
     };
     try {
@@ -101,20 +114,26 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
     catch (error) { setMessage(messageOf(error)); }
   };
 
-  const runToday = async (routine: Routine) => {
-    if (routine.lastRunDate === today) {
-      setMessage(`“${routine.name}”은 오늘 이미 생성했습니다.`);
-      return;
-    }
+  const runOnDate = async (routine: Routine) => {
+    if (!targetDate || runningId) return;
     setRunningId(routine.id); setMessage("");
     try {
-      const result = await api<{ todoCount: number; targetDate: string }>(`/api/routines/${routine.id}/run`, { method: "POST", ...jsonBody({ targetDate: today }) });
-      setRoutines((current) => current.map((entry) => entry.id === routine.id ? { ...entry, lastRunDate: result.targetDate } : entry));
+      const result = await api<{ todoCount: number; targetDate: string }>(`/api/routines/${routine.id}/run`, { method: "POST", ...jsonBody({ targetDate }) });
+      setRoutines((current) => current.map((entry) => entry.id === routine.id
+        ? { ...entry, lastRunDate: (entry.lastRunDate ?? "") > result.targetDate ? entry.lastRunDate : result.targetDate } : entry));
+      setRunTarget(null);
       await Promise.resolve(onTodosCreated());
-      setMessage(`“${routine.name}”에서 오늘 Todo ${result.todoCount}개를 생성했습니다.`);
+      setMessage(`“${routine.name}”에서 ${result.targetDate} 할 일 ${result.todoCount}개를 생성했습니다.`);
     } catch (error) { setMessage(messageOf(error)); }
     finally { setRunningId(""); }
   };
+  const moveItem = (index: number, offset: number) => setItems((current) => {
+    const adjusted = [...current];
+    const next = index + offset;
+    if (next < 0 || next >= adjusted.length) return current;
+    [adjusted[index], adjusted[next]] = [adjusted[next], adjusted[index]];
+    return adjusted;
+  });
 
   return (
     <section className="app-card p-4 sm:p-5" aria-labelledby="routine-panel-title">
@@ -135,12 +154,13 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
                   <span className="rounded-full border border-ink-700 px-2 py-0.5 text-[11px] font-semibold text-ink-400">{routine.items.length}개</span>
                 </div>
               </div>
-              <ul className="mt-3 space-y-1.5 text-xs text-ink-400">{routine.items.slice(0, 5).map((item) => <li key={item.id || item.title} className="flex items-center justify-between gap-2"><span className="truncate">• {item.title}</span><span className="shrink-0 text-ink-500">{item.priority}</span></li>)}{routine.items.length > 5 ? <li className="text-ink-500">외 {routine.items.length - 5}개</li> : null}</ul>
+              <ul className="mt-3 space-y-1.5 text-xs text-ink-400">{routine.items.slice(0, 5).map((item) => <li key={item.id || item.title} className="flex items-center justify-between gap-2"><span className="truncate">• {item.title}</span><span className="shrink-0 text-ink-500">{{ HIGH: "높음", MEDIUM: "보통", LOW: "낮음" }[item.priority]}</span></li>)}{routine.items.length > 5 ? <li className="text-ink-500">외 {routine.items.length - 5}개</li> : null}</ul>
               {ranToday ? <p className="mt-3 rounded-lg border border-success/20 bg-success/[0.05] px-3 py-2 text-xs text-success">오늘 Todo는 이미 생성됐습니다. 내일 다시 생성할 수 있습니다.</p> : null}
+              {routine.autoRunDays?.length ? <p className="mt-2 text-xs text-ui-muted">자동 실행 · {routine.autoRunDays.map((day) => weekdays[day]).join(" ")}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2 border-t border-ink-800 pt-3">
-                <button type="button" className={ranToday ? "btn-secondary min-h-9 px-3 py-1.5 text-xs" : "btn-primary min-h-9 px-3 py-1.5 text-xs"} disabled={runningId === routine.id || ranToday} onClick={() => void runToday(routine)}>
+                <button type="button" className="btn-primary min-h-9 px-3 py-1.5 text-xs" disabled={Boolean(runningId)} onClick={() => { setRunTarget(routine); setTargetDate(today); setMessage(""); }}>
                   {ranToday ? <CalendarCheck2 size={14} /> : <CalendarPlus2 size={14} />}
-                  {runningId === routine.id ? "생성 중..." : ranToday ? "오늘 생성됨" : "오늘 루틴 생성"}
+                  {runningId === routine.id ? "생성 중..." : "루틴 실행"}
                 </button>
                 <button type="button" className="btn-secondary min-h-9 px-3 py-1.5 text-xs" onClick={() => openEdit(routine)}><Pencil size={14} />수정</button>
                 <button type="button" className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-500 hover:bg-danger/10 hover:text-danger" onClick={() => void remove(routine)}><Trash2 size={14} />삭제</button>
@@ -155,6 +175,14 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
         <form onSubmit={save} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-sm text-ink-400">이름<input className="field" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required data-modal-initial-focus /></label><label className="space-y-1 text-sm text-ink-400">설명<input className="field" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} placeholder="출근 준비, 공부 시작 루틴..." /></label></div>
           <div className="space-y-2">
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-semibold text-ui-text">자동 실행 요일</legend>
+              <div className="flex flex-wrap gap-2">{weekdays.map((label, day) => <label key={label} className="btn-secondary inline-flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={autoRunDays.includes(day)}
+                  onChange={() => setAutoRunDays((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day])} />
+                {label}
+              </label>)}</div>
+            </fieldset>
             <div className="flex items-center justify-between"><p className="text-sm font-bold text-ink-200">Todo 항목</p><button type="button" className="btn-secondary min-h-8 px-2.5 py-1 text-xs" onClick={() => setItems((current) => [...current, newItem()])}><Plus size={13} />항목 추가</button></div>
             {items.map((item, index) => <div key={item.key} className="grid gap-2 rounded-lg border border-ink-700/60 bg-ink-950/30 p-3 md:grid-cols-[minmax(0,1.6fr)_8rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
               <input className="field" value={item.title} onChange={(event) => setItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, title: event.target.value } : entry))} placeholder={`항목 ${index + 1} 제목`} maxLength={240} />
@@ -162,9 +190,23 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
               <select className="field" value={item.projectId} onChange={(event) => setItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, projectId: event.target.value } : entry))}><option value="">프로젝트 없음</option>{activeProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select>
               <select className="field" value={item.categoryId} onChange={(event) => setItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, categoryId: event.target.value } : entry))}><option value="">미분류</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
               <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-500 hover:bg-danger/10 hover:text-danger" disabled={items.length === 1} onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}><Trash2 size={15} /></button>
+              <div className="flex flex-wrap items-center gap-2 md:col-span-5">
+                <label className="flex items-center gap-2 text-xs">예상 시간(분)<input className="field w-24" type="number" min={1} max={1440} value={item.estimateMinutes} onChange={(event) => setItems((current) => current.map((entry) => entry.key === item.key ? { ...entry, estimateMinutes: event.target.value } : entry))} /></label>
+                <button type="button" className="btn-secondary text-xs" disabled={index === 0} onClick={() => moveItem(index, -1)}>위로</button>
+                <button type="button" className="btn-secondary text-xs" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}>아래로</button>
+              </div>
             </div>)}
           </div>
           <div className="flex justify-end gap-2 border-t border-ink-700/60 pt-4"><button type="button" className="btn-secondary" onClick={() => setEditing(null)} disabled={saving}>취소</button><button type="submit" className="btn-primary" disabled={saving || !name.trim() || !items.some((item) => item.title.trim())}>{saving ? "저장 중..." : "저장"}</button></div>
+        </form>
+      </Modal> : null}
+      {runTarget ? <Modal title="루틴 실행 날짜" onClose={() => { if (!runningId) setRunTarget(null); }}>
+        <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void runOnDate(runTarget); }}>
+          <div className="flex gap-2"><button type="button" className="btn-secondary" onClick={() => setTargetDate(today)}>오늘</button>
+            <button type="button" className="btn-secondary" onClick={() => setTargetDate(toDateKey(addDays(parseDateKey(today), 1)))}>내일</button></div>
+          <label className="block text-sm">실행일<input className="field" type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} required /></label>
+          {message ? <p role="alert" className="text-xs text-danger">{message}</p> : null}
+          <button type="submit" className="btn-primary" disabled={!targetDate || Boolean(runningId)}>할 일 생성</button>
         </form>
       </Modal> : null}
     </section>

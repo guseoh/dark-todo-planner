@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
+import { z } from "zod";
 import { goals, memos, memoProjectLinks, memoTodoLinks, projects, todos } from "../db/schema";
 import { serializeGoal, serializeMemos } from "../serializers";
 import type { Bindings, Variables } from "../types";
@@ -39,9 +40,15 @@ contentRoutes.get("/memos/:id", async (c) => {
   return row ? c.json({ memo: (await serializeMemos(db, [row]))[0] }) : c.json({ message: "메모를 찾을 수 없습니다." }, 404);
 });
 contentRoutes.post("/memos", async (c) => {
-  const input = memoInputSchema.parse(await c.req.json()); const db = drizzle(c.env.DB); const now = nowIso();
-  const row = { id: newId(), userId: c.get("userId"), title: optional(input.title), content: input.content, color: optional(input.color), icon: normalizeIcon(input.icon), pinned: input.pinned || false, createdAt: now, updatedAt: now };
-  await db.insert(memos).values(row); return c.json({ memo: (await serializeMemos(db, [row]))[0] }, 201);
+  const input = memoInputSchema.extend({ createId: z.uuid().optional() }).parse(await c.req.json());
+  const db = drizzle(c.env.DB); const now = nowIso();
+  const userId = c.get("userId");
+  const row = { id: input.createId ?? newId(), userId, title: optional(input.title), content: input.content, color: optional(input.color), icon: normalizeIcon(input.icon), pinned: input.pinned || false, createdAt: now, updatedAt: now };
+  const [created] = await db.insert(memos).values(row).onConflictDoNothing({ target: memos.id }).returning();
+  if (created) return c.json({ memo: (await serializeMemos(db, [created]))[0] }, 201);
+  const [existing] = await db.select().from(memos).where(and(eq(memos.id, row.id), eq(memos.userId, userId))).limit(1);
+  if (existing) return c.json({ memo: (await serializeMemos(db, [existing]))[0] });
+  return c.json({ message: "메모를 만들지 못했습니다." }, 409);
 });
 contentRoutes.put("/memos/:id", async (c) => {
   const input = memoInputSchema.parse(await c.req.json()); const db = drizzle(c.env.DB); const id = c.req.param("id"), userId = c.get("userId");

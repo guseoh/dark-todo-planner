@@ -1,6 +1,7 @@
 import { addDays } from "date-fns";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTimeTracking } from "../components/timer/TimeTrackingContext";
+import { useNowMs } from "../components/timer/ElapsedClock";
 import { api, jsonBody } from "../lib/api/client";
 import { parseDateKey, toDateKey } from "../lib/date";
 import { activeAsEntry, intervalOnDay } from "../lib/timeTracking";
@@ -19,8 +20,21 @@ export function useTimeEntries(from: string, to: string) {
   useEffect(() => {
     let live = true;
     setError("");
-    void api<{ timeEntries: TimeEntry[] }>(`/api/time-entries?from=${from}&to=${to}`)
-      .then((result) => { if (live) { setEntries(result.timeEntries); setLoadedRange(range); } })
+    const load = async () => {
+      const path = `/api/time-entries?from=${from}&to=${to}`;
+      const entries: TimeEntry[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; live && page < 100; page++) {
+        const result: { timeEntries: TimeEntry[]; nextCursor?: string } = await api(cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path);
+        entries.push(...result.timeEntries);
+        cursor = result.nextCursor;
+        if (!cursor) return entries;
+      }
+      if (live) throw new Error("측정 기록이 너무 많습니다.");
+      return [];
+    };
+    void load()
+      .then((result) => { if (live) { setEntries(result); setLoadedRange(range); } })
       .catch(() => { if (live) setError("측정 기록을 불러오지 못했습니다."); });
     return () => { live = false; };
   }, [from, to, version, range]);
@@ -29,7 +43,7 @@ export function useTimeEntries(from: string, to: string) {
     await api("/api/time-entries", { method: "POST", ...jsonBody(input) });
     bump?.();
   }, [bump]);
-  const update = useCallback(async (id: string, input: Pick<TimeEntryInput, "startedAt" | "endedAt" | "title" | "categoryId">) => {
+  const update = useCallback(async (id: string, input: TimeEntryInput) => {
     await api(`/api/time-entries/${id}`, { method: "PUT", ...jsonBody(input) });
     bump?.();
   }, [bump]);
@@ -47,20 +61,21 @@ export function useMeasuredByDate(from: string, to: string) {
   const { entries } = useTimeEntries(from, to);
   const active = timer?.active ?? null;
   const offsetMs = timer?.offsetMs ?? 0;
+  const now = useNowMs(Boolean(active), 60_000);
   return useMemo(() => {
     const byDate = new Map<string, number>();
     for (const entry of entries) {
       byDate.set(entry.plannerDate, (byDate.get(entry.plannerDate) ?? 0) + Date.parse(entry.endedAt) - Date.parse(entry.startedAt));
     }
     if (active) {
-      const running = activeAsEntry(active, Date.now() + offsetMs);
+      const running = activeAsEntry(active, now + offsetMs);
       for (let day = from; day <= to; day = shiftKey(day)) {
         const part = intervalOnDay(running.startedAt, running.endedAt, day);
         if (part) byDate.set(day, (byDate.get(day) ?? 0) + (part.end - part.start) * 60_000);
       }
     }
     return byDate;
-  }, [active, entries, from, offsetMs, to]);
+  }, [active, entries, from, now, offsetMs, to]);
 }
 
 const shiftKey = (key: string) => toDateKey(addDays(parseDateKey(key), 1));

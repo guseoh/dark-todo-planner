@@ -37,7 +37,7 @@ type WeeklyViewProps = {
 
 const dayLabelTone = (index: number) => {
   if (index === 5) return "text-ink-400";
-  if (index === 6) return "text-red-400/65";
+  if (index === 6) return "text-danger";
   return "text-ink-300";
 };
 
@@ -173,7 +173,7 @@ export function WeeklyView({
                 </div>
                 <p className="mt-0.5 text-[11px] text-ink-500">{formatKoreanDate(day, "M월 d일")}</p>
                 <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px]">
-                  <span className={active ? "font-bold text-amber-100" : "text-ink-600"}>미완료 {active}</span>
+                  <span className={active ? "font-bold text-warning" : "text-ink-600"}>미완료 {active}</span>
                   <span className="text-ink-500">완료 {completed}</span>
 
                 </div>
@@ -186,7 +186,7 @@ export function WeeklyView({
       <WeeklyTimetable dates={weekDateKeys} selectedDate={selectedDate} todos={todos} projects={projects}
         onSelect={setSelectedDate} onOpenTodo={setEditingTodo} onSchedule={schedule} onReloadTodos={onReloadTodos} />
       <section className="app-card calendar-week-right py-4" aria-labelledby="selected-day-title">
-        <UnscheduledCalendarTodos todos={todos} />
+        <UnscheduledCalendarTodos todos={todos} onAssign={(todo) => schedule(todo, selectedDate)} />
         <div className="calendar-week-right__heading flex flex-col gap-3 border-b border-ink-700/55 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 id="selected-day-title" className="text-base font-bold text-ink-100">{formatKoreanDate(selectedDate, "M월 d일 EEEE")}</h3>
@@ -297,8 +297,8 @@ export function WeeklyView({
       </details>
 
       {showTimeline ? (
-        <Modal title={`${formatKoreanDate(selectedDate, "M월 d일")} 하루 타임라인`} description="새벽 3시부터 다음 날 새벽 3시까지 측정한 시간을 카테고리별로 보여줍니다." size="lg" onClose={() => setShowTimeline(false)}>
-          <DayTimeline date={selectedDate} categories={categories} />
+        <Modal title={`${formatKoreanDate(selectedDate, "M월 d일")} 하루 타임라인`} description="새벽 3시부터 다음 날 새벽 3시까지 측정한 시간을 카테고리별로 보여줍니다." size="lg" closeOnBackdrop onClose={() => setShowTimeline(false)}>
+          <DayTimeline date={selectedDate} categories={categories} todos={todos} />
         </Modal>
       ) : null}
 

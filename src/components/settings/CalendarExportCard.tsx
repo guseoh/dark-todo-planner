@@ -2,6 +2,8 @@ import { addDays, differenceInCalendarDays } from "date-fns";
 import { CalendarDays, Download } from "lucide-react";
 import { useMemo, useState } from "react";
 import { parseDateKey, todayKey, toDateKey } from "../../lib/date";
+import { appFetch } from "../../lib/api/appFetch";
+import { downloadText } from "../../lib/export";
 
 const presetButtonClass = "btn-secondary min-h-9 px-3 py-1.5 text-xs";
 
@@ -9,6 +11,7 @@ export function CalendarExportCard() {
   const initialFrom = todayKey();
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(toDateKey(addDays(parseDateKey(initialFrom), 89)));
+  const [downloadStatus, setDownloadStatus] = useState<"idle" | "pending" | "error" | "started">("idle");
 
   const validation = useMemo(() => {
     if (!from || !to) return { valid: false, message: "시작일과 종료일을 지정해 주세요.", days: 0 };
@@ -28,6 +31,19 @@ export function CalendarExportCard() {
   const href = validation.valid
     ? `/api/calendar/export.ics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
     : "";
+
+  const handleDownload = async () => {
+    if (!href || downloadStatus === "pending") return;
+    setDownloadStatus("pending");
+    try {
+      const response = await appFetch(href);
+      if (!response.ok) throw new Error("Calendar export failed");
+      downloadText(`tern-calendar-${from}_${to}.ics`, await response.text(), "text/calendar;charset=utf-8");
+      setDownloadStatus("started");
+    } catch {
+      setDownloadStatus("error");
+    }
+  };
 
   return (
     <section className="app-card p-4 sm:p-5" aria-labelledby="calendar-export-title">
@@ -54,14 +70,12 @@ export function CalendarExportCard() {
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className={`text-xs ${validation.valid ? "text-ink-500" : "font-semibold text-danger"}`} role={validation.valid ? undefined : "alert"}>{validation.message}</p>
-        {validation.valid ? (
-          <a className="btn-secondary min-h-10" href={href} download>
-            <Download size={16} />ICS 다운로드
-          </a>
-        ) : (
-          <button type="button" className="btn-secondary min-h-10" disabled><Download size={16} />ICS 다운로드</button>
-        )}
+        <button type="button" className="btn-secondary min-h-10" disabled={!validation.valid || downloadStatus === "pending"} onClick={() => void handleDownload()}>
+          <Download size={16} />{downloadStatus === "pending" ? "다운로드 준비 중…" : "ICS 다운로드"}
+        </button>
       </div>
+      {downloadStatus === "error" ? <p className="mt-2 text-xs text-danger" role="alert">ICS 파일을 내려받지 못했습니다. 다시 시도해 주세요.</p> : null}
+      {downloadStatus === "started" ? <p className="mt-2 text-xs text-ui-secondary" role="status">ICS 다운로드를 시작했습니다.</p> : null}
     </section>
   );
 }

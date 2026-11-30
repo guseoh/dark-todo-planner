@@ -6,9 +6,12 @@ import { readThemePreference, setThemePreference, type ThemePreference } from ".
 import { StatCard } from "../components/common/StatCard";
 import { PageHeader } from "../components/common/PageHeader";
 import { CalendarExportCard } from "../components/settings/CalendarExportCard";
+import { CalendarFeedCard } from "../components/settings/CalendarFeedCard";
 import { ExportPanel } from "../components/settings/ExportPanel";
 import { BackupRestoreCard } from "../components/settings/BackupRestoreCard";
 import { DesktopUpdateCard } from "../components/settings/DesktopUpdateCard";
+import { DesktopShortcutsCard } from "../components/settings/DesktopShortcutsCard";
+import { DesktopIntegrationCard } from "../components/settings/DesktopIntegrationCard";
 import { RoutinePanel } from "../components/settings/RoutinePanel";
 import type { Category } from "../types/category";
 import type { Goal } from "../types/goal";
@@ -185,7 +188,7 @@ export function SettingsPage({
         </dl>
       </section>
 
-      {isTauri() && import.meta.env.VITE_TERN_QA !== "1" && <DesktopUpdateCard />}
+      {isTauri() && import.meta.env.VITE_TERN_QA !== "1" && <><DesktopUpdateCard /><DesktopShortcutsCard /><DesktopIntegrationCard /></>}
       </div>
       ) : null}
 
@@ -259,6 +262,7 @@ export function SettingsPage({
       {section === "data" ? (
       <div id="settings-panel-data" role="tabpanel" aria-labelledby="settings-tab-data" tabIndex={0} className="space-y-4">
       <CalendarExportCard />
+      {import.meta.env.VITE_TERN_QA !== "1" ? <CalendarFeedCard /> : null}
       <BackupRestoreCard onRestored={async () => { await onTodosCreated(); }} />
       <ExportPanel todos={todos} projects={projects} goals={goals} memos={memos} />
 

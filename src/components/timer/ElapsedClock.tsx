@@ -3,13 +3,7 @@ import { formatClock } from "../../lib/timeTracking";
 
 /** Elapsed time since `startedAt`; the only thing that re-renders every second. */
 export function useElapsedMs(startedAt: string | undefined, offsetMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!startedAt) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [startedAt]);
+  const now = useNowMs(Boolean(startedAt), 1000);
   return startedAt ? Math.max(0, now + offsetMs - Date.parse(startedAt)) : 0;
 }
 
@@ -26,9 +20,16 @@ export function useNowMs(enabled: boolean, intervalMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!enabled) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const syncVisibility = () => {
+      window.clearInterval(timer);
+      if (document.hidden) return;
+      setNow(Date.now());
+      timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", syncVisibility); };
   }, [enabled, intervalMs]);
   return now;
 }

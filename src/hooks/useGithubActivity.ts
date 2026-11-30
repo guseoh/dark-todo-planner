@@ -13,6 +13,8 @@ export type GithubActivity = {
 
 const CLIENT_CACHE_MS = 10 * 60 * 1000;
 let cached: { data: GithubActivity; at: number } | null = null;
+let cacheGeneration = 0;
+export const clearGithubActivityCache = () => { cached = null; cacheGeneration++; };
 
 /** The Worker already caches for an hour; this only avoids refetching on every Today visit. */
 export function useGithubActivity(enabled = true) {
@@ -27,11 +29,12 @@ export function useGithubActivity(enabled = true) {
     }
     setLoading(true);
     setError("");
+    const generation = cacheGeneration;
     try {
       const response = await api<GithubActivity>("/api/activity/github", { signal: options?.signal });
       if (!Array.isArray(response.days) || response.days.length < 200) throw new Error("GitHub 활동 데이터가 불완전합니다.");
       const next = { ...response, days: normalizeActivityDays(response.days) };
-      cached = { data: next, at: Date.now() };
+      if (generation === cacheGeneration) cached = { data: next, at: Date.now() };
       if (!options?.signal?.aborted) setData(next);
     } catch (err) {
       if (!options?.signal?.aborted) setError(err instanceof Error ? err.message : "GitHub 활동을 가져오지 못했습니다.");
