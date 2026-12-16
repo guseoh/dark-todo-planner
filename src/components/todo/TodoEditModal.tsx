@@ -36,7 +36,7 @@ type TodoEditModalProps = {
   onToggleSubtask?: (id: string) => void;
 };
 
-export function TodoEditModal({ todo, categories = [], projects = [], milestones = [], subtasks, onAddSubtask, onClose, onSave, presentation = "modal", onToggleSubtask }: TodoEditModalProps) {
+export function TodoEditModal({ todo, categories = [], projects = [], milestones = [], subtasks, onAddSubtask, onClose, onSave, presentation = "side-panel", onToggleSubtask }: TodoEditModalProps) {
   const actions = useTodoQuickActions();
   const [duplicating, setDuplicating] = useState(false);
   const [duplicateMessage, setDuplicateMessage] = useState("");
@@ -85,6 +85,10 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
 
   if (!todo) return null;
   const referenceHref = safeHttpHref(referenceUrl);
+  const today = todayKey();
+  const tomorrow = toDateKey(addDays(parseDateKey(today), 1));
+  const nextWeek = toDateKey(addDays(parseDateKey(today), 7));
+
   const duplicate = async () => {
     if (!actions?.addTodo || saving || duplicating || todo.archived) return;
     setDuplicating(true); setDuplicateMessage("");
@@ -156,84 +160,145 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
     }
   };
 
+  const isSidePanel = presentation === "side-panel";
+
   return (
-    <Modal title="할 일 수정" description="일정, 프로젝트, 상태처럼 실제로 자주 바꾸는 항목만 관리합니다." onClose={onClose} size="lg" placement={presentation === "side-panel" ? "right" : "center"}>
-      <form onSubmit={(event: FormEvent) => { event.preventDefault(); void saveTodo(); }}
-        onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void saveTodo(); } }}>
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="space-y-1 text-sm text-ink-400 md:col-span-2">제목<input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="할 일 제목" data-modal-initial-focus /></label>
-          <label className="space-y-1 text-sm text-ink-400">보관 위치<select className="field" value={planningState} onChange={(event) => setPlanningState(event.target.value as TodoPlanningState)}>{planningState === "INBOX" ? <option value="INBOX" disabled>미계획 (기존 데이터)</option> : null}<option value="SCHEDULED">일정</option><option value="SOMEDAY">언젠가</option><option value="WAITING">대기</option></select></label>
-          <label className="space-y-1 text-sm text-ink-400">작업 상태<select className="field" value={workflowStatus} onChange={(event) => setWorkflowStatus(event.target.value as TodoWorkflowStatus)} aria-describedby="todo-edit-status-help"><option value="TODO">시작 전</option><option value="IN_PROGRESS">진행 중</option><option value="BLOCKED">보류</option><option value="DONE">완료</option></select><span id="todo-edit-status-help" className="block text-xs text-ink-500">완료를 고르면 할 일이 완료 처리됩니다.</span></label>
+    <Modal
+      title="할 일 상세"
+      onClose={onClose}
+      size={isSidePanel ? "md" : "lg"}
+      placement={isSidePanel ? "right" : "center"}
+      closeOnBackdrop={isSidePanel}
+    >
+      <form
+        onSubmit={(event: FormEvent) => { event.preventDefault(); void saveTodo(); }}
+        onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void saveTodo(); } }}
+        className="space-y-4"
+      >
+        <div className="space-y-2.5">
+          <label className="block space-y-1 text-xs font-medium text-ui-muted">
+            제목
+            <input
+              className="field text-[15px] font-medium text-ui-text"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="할 일 제목"
+              data-modal-initial-focus
+            />
+          </label>
+          <div className="todo-detail-quick-bar" role="group" aria-label="빠른 일정 이동">
+            <button type="button" className="todo-detail-quick-chip" aria-pressed={planningState === "SCHEDULED" && date === today} onClick={() => moveToDayOffset(0)}>오늘</button>
+            <button type="button" className="todo-detail-quick-chip" aria-pressed={planningState === "SCHEDULED" && date === tomorrow} onClick={() => moveToDayOffset(1)}>내일</button>
+            <button type="button" className="todo-detail-quick-chip" aria-pressed={planningState === "SCHEDULED" && date === nextWeek} onClick={() => moveToDayOffset(7)}>+1주</button>
+            <button type="button" className="todo-detail-quick-chip" aria-pressed={planningState === "SOMEDAY"} onClick={() => { setPlanningState("SOMEDAY"); setDate(""); }}>언젠가</button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 border-t border-ui-divider pt-3.5 sm:grid-cols-2">
+          <label className="space-y-1 text-xs font-medium text-ui-muted">보관 위치<select className="field" value={planningState} onChange={(event) => setPlanningState(event.target.value as TodoPlanningState)}>{planningState === "INBOX" ? <option value="INBOX" disabled>미계획 (기존 데이터)</option> : null}<option value="SCHEDULED">일정</option><option value="SOMEDAY">언젠가</option><option value="WAITING">대기</option></select></label>
+          <label className="space-y-1 text-xs font-medium text-ui-muted">작업 상태<select className="field" value={workflowStatus} onChange={(event) => setWorkflowStatus(event.target.value as TodoWorkflowStatus)} aria-describedby="todo-edit-status-help"><option value="TODO">시작 전</option><option value="IN_PROGRESS">진행 중</option><option value="BLOCKED">보류</option><option value="DONE">완료</option></select><span id="todo-edit-status-help" className="sr-only">완료를 고르면 할 일이 완료 처리됩니다.</span></label>
+
           {workflowStatus === "BLOCKED" || blockReason || unblockCondition ? (
-            <div className="grid gap-3 rounded-lg border border-warning/25 bg-warning/[0.04] p-3 md:col-span-2 md:grid-cols-2">
-              <label className="space-y-1 text-sm text-ink-300">보류 사유<textarea className="field min-h-20 resize-y" value={blockReason} onChange={(event) => setBlockReason(event.target.value)} maxLength={1000} placeholder="무엇 때문에 이 작업을 진행할 수 없나요?" /></label>
-              <label className="space-y-1 text-sm text-ink-300">다시 진행할 조건<textarea className="field min-h-20 resize-y" value={unblockCondition} onChange={(event) => setUnblockCondition(event.target.value)} maxLength={1000} placeholder="어떤 일이 해결되면 다시 시작할 수 있나요?" /></label>
+            <div className="grid gap-3 rounded-lg border border-warning/30 bg-warning/[0.05] p-3 sm:col-span-2 sm:grid-cols-2">
+              <label className="space-y-1 text-xs font-medium text-ui-secondary">보류 사유<textarea className="field min-h-20 resize-y" value={blockReason} onChange={(event) => setBlockReason(event.target.value)} maxLength={1000} placeholder="무엇 때문에 진행할 수 없나요?" /></label>
+              <label className="space-y-1 text-xs font-medium text-ui-secondary">다시 진행할 조건<textarea className="field min-h-20 resize-y" value={unblockCondition} onChange={(event) => setUnblockCondition(event.target.value)} maxLength={1000} placeholder="어떤 일이 해결되면 시작할 수 있나요?" /></label>
             </div>
           ) : null}
-          {planningState === "SCHEDULED" ? <label className="space-y-1 text-sm text-ink-400">실행일<input className="field" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label> : <div className="rounded-lg border border-ink-700/60 bg-ink-950/35 px-3 py-2 text-sm text-ink-500">일정으로 옮길 때 실행일을 지정합니다.</div>}
-          <label className="space-y-1 text-sm text-ink-400">마감일<input className="field" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-          <label className="space-y-1 text-sm text-ink-400 md:col-span-2">
-            메모
-            <SmartTextarea className="field min-h-20 resize-y" value={memo} maxLength={5000}
-              onChange={(value) => { if (value.length <= Math.max(5000, memo.length)) setMemo(value); }} />
-          </label>
-          <div className="md:col-span-2">
-            <p className="mb-1.5 text-xs font-semibold text-ink-500">빠른 일정 이동</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-secondary min-h-9 px-3 py-1 text-xs" onClick={() => moveToDayOffset(0)}>오늘</button>
-              <button type="button" className="btn-secondary min-h-9 px-3 py-1 text-xs" onClick={() => moveToDayOffset(1)}>내일</button>
-              <button type="button" className="btn-secondary min-h-9 px-3 py-1 text-xs" onClick={() => moveToDayOffset(7)}>+1주</button>
-              <button type="button" className="btn-secondary min-h-9 px-3 py-1 text-xs" onClick={() => { setPlanningState("SOMEDAY"); setDate(""); }}>언젠가</button>
-            </div>
-          </div>
-          <label className="space-y-1 text-sm text-ink-400">카테고리<select className="field" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">미분류</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-          {projects.length || projectId ? <label className="space-y-1 text-sm text-ink-400">프로젝트<select className="field" value={projectId} disabled={Boolean(todo.parentTodoId || subtasks?.length)} onChange={(event) => { setProjectId(event.target.value); setMilestoneId(""); }}><option value="">프로젝트 없음</option>{projects.filter((project) => !project.archived || project.id === projectId).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label> : null}
-          {milestones.length && projectId ? <label className="space-y-1 text-sm text-ink-400">
-            마일스톤
-            <select className="field" value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)}>
-              <option value="">미지정</option>
-              {milestones.filter((item) => item.projectId === projectId).map((item) =>
-                <option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
-          </label> : null}
-          <label className="space-y-1 text-sm text-ink-400">우선순위<select className="field" value={priority} onChange={(event) => setPriority(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></select></label>
-          <div className="space-y-2 rounded-lg border border-ink-700/60 bg-ink-950/30 p-3 md:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><p className="text-sm font-semibold text-ink-200">관련 링크</p><p className="mt-0.5 text-xs text-ink-500">GitHub·문서 등 이 Todo와 연결된 외부 자료를 바로 엽니다.</p></div>
-              {referenceHref ? <a href={referenceHref} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="btn-secondary min-h-8 px-2.5 py-1 text-xs"><ExternalLink size={13} />열기</a> : null}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
-              <input className="field" value={referenceLabel} onChange={(event) => setReferenceLabel(event.target.value)} placeholder="GitHub" aria-label="관련 링크 이름" />
-              <input className="field" type="url" value={referenceUrl} onChange={(event) => { setReferenceUrl(event.target.value); setReferenceError(""); }} placeholder="https://..." aria-label="관련 링크 URL" />
-            </div>
-            {referenceError ? <p className="text-xs font-semibold text-danger" role="alert">{referenceError}</p> : null}
-          </div>
-          {subtasks ? <section className="md:col-span-2 border-t border-ui-divider pt-3" aria-label="하위 작업">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-ui-text">하위 작업</h3>
-              <span className="text-xs text-ui-muted">{subtasks.filter(item => item.completed).length}/{subtasks.length} 완료</span>
-            </div>
-            {subtasks.length ? <ul className="mt-2 space-y-1.5 text-xs text-ui-secondary">
-              {subtasks.map((item) => <li key={item.id} className="flex items-center gap-2">
-                {onToggleSubtask ? <input type="checkbox" aria-label={`${item.title} 완료`} checked={item.completed} onChange={() => onToggleSubtask(item.id)} /> : null}
-                <span className={item.completed ? "line-through opacity-60" : ""}>{item.title}</span>
-              </li>)}
-            </ul> : null}
-            {onAddSubtask ? <div className="mt-3 flex gap-2">
-              <input className="field min-w-0 flex-1" value={subtaskTitle}
-                onChange={(event) => setSubtaskTitle(event.target.value)}
-                placeholder="하위 작업 제목" aria-label="하위 작업 제목"
-                onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void addSubtask(); } }} />
-              <button type="button" className="btn-secondary" disabled={subtaskBusy || !subtaskTitle.trim()} onClick={() => void addSubtask()}>
-                {subtaskBusy ? "추가 중" : "추가"}
-              </button>
-            </div> : null}
-            {subtaskError ? <p role="alert" className="mt-1 text-xs text-danger">{subtaskError}</p> : null}
-          </section> : null}
+
+          {planningState === "SCHEDULED" ? (
+            <label className="space-y-1 text-xs font-medium text-ui-muted">실행일<input className="field" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+          ) : (
+            <div className="flex items-center rounded-md border border-ui-divider bg-ui-inset px-3 py-2 text-xs text-ui-muted">일정으로 옮길 때 실행일을 지정합니다.</div>
+          )}
+          <label className="space-y-1 text-xs font-medium text-ui-muted">마감일<input className="field" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+
+          <label className="space-y-1 text-xs font-medium text-ui-muted">우선순위<select className="field" value={priority} onChange={(event) => setPriority(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></select></label>
+          <label className="space-y-1 text-xs font-medium text-ui-muted">카테고리<select className="field" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">미분류</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+
+          {projects.length || projectId ? (
+            <label className="space-y-1 text-xs font-medium text-ui-muted">프로젝트<select className="field" value={projectId} disabled={Boolean(todo.parentTodoId || subtasks?.length)} onChange={(event) => { setProjectId(event.target.value); setMilestoneId(""); }}><option value="">프로젝트 없음</option>{projects.filter((project) => !project.archived || project.id === projectId).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+          ) : null}
+          {milestones.length && projectId ? (
+            <label className="space-y-1 text-xs font-medium text-ui-muted">
+              마일스톤
+              <select className="field" value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)}>
+                <option value="">미지정</option>
+                {milestones.filter((item) => item.projectId === projectId).map((item) =>
+                  <option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </label>
+          ) : null}
         </div>
+
+        <label className="block space-y-1 border-t border-ui-divider pt-3.5 text-xs font-medium text-ui-muted">
+          메모
+          <SmartTextarea className="field min-h-24 resize-y text-sm leading-6 text-ui-text" value={memo} maxLength={5000} placeholder="세부 메모나 체크리스트를 입력하세요"
+            onChange={(value) => { if (value.length <= Math.max(5000, memo.length)) setMemo(value); }} />
+        </label>
+
+        {subtasks ? (
+          <section className="border-t border-ui-divider pt-3.5" aria-label="하위 작업">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-ui-text">하위 작업</h3>
+              <span className="text-xs tabular-nums text-ui-muted">{subtasks.filter(item => item.completed).length}/{subtasks.length} 완료</span>
+            </div>
+            {subtasks.length ? (
+              <ul className="mt-2 space-y-1.5 text-xs text-ui-secondary">
+                {subtasks.map((item) => (
+                  <li key={item.id} className="flex items-center gap-2">
+                    {onToggleSubtask ? <input type="checkbox" aria-label={`${item.title} 완료`} checked={item.completed} onChange={() => onToggleSubtask(item.id)} /> : null}
+                    <span className={item.completed ? "line-through opacity-60" : ""}>{item.title}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {onAddSubtask ? (
+              <div className="mt-2.5 flex gap-2">
+                <input className="field min-w-0 flex-1 text-xs" value={subtaskTitle}
+                  onChange={(event) => setSubtaskTitle(event.target.value)}
+                  placeholder="하위 작업 추가 후 Enter" aria-label="하위 작업 제목"
+                  onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void addSubtask(); } }} />
+                <button type="button" className="btn-secondary text-xs" disabled={subtaskBusy || !subtaskTitle.trim()} onClick={() => void addSubtask()}>
+                  {subtaskBusy ? "추가 중" : "추가"}
+                </button>
+              </div>
+            ) : null}
+            {subtaskError ? <p role="alert" className="mt-1 text-xs text-danger">{subtaskError}</p> : null}
+          </section>
+        ) : null}
+
+        <details open={Boolean(referenceUrl || referenceError)} className="rounded-lg border border-ui-divider bg-ui-inset/45 px-3 py-2.5">
+          <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ui-secondary">
+            <span>관련 링크{referenceUrl ? " · 연결됨" : ""}</span>
+            {referenceHref ? (
+              <a href={referenceHref} target="_blank" rel="noreferrer" onClick={(event) => { event.stopPropagation(); openExternalLink(event); }} onAuxClick={openExternalLink} className="inline-flex items-center gap-1 text-ui-focus hover:underline">
+                <ExternalLink size={12} />열기
+              </a>
+            ) : null}
+          </summary>
+          <div className="mt-2.5 grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
+            <input className="field text-xs" value={referenceLabel} onChange={(event) => setReferenceLabel(event.target.value)} placeholder="링크 이름 (예: GitHub)" aria-label="관련 링크 이름" />
+            <input className="field text-xs" type="url" value={referenceUrl} onChange={(event) => { setReferenceUrl(event.target.value); setReferenceError(""); }} placeholder="https://..." aria-label="관련 링크 URL" />
+          </div>
+          {referenceError ? <p className="mt-1.5 text-xs font-semibold text-danger" role="alert">{referenceError}</p> : null}
+        </details>
+
         <TodoWorkflowPanel todo={todo} />
-        {actions?.addTodo && !todo.archived ? <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" className="btn-secondary text-xs" disabled={saving || duplicating} onClick={() => void duplicate()}>{duplicating ? "복제 중…" : "저장된 Todo 오늘로 복제"}</button><span role="status" className="text-xs text-ui-muted">{duplicateMessage}</span></div> : null}
-        <div className="todo-edit-footer sticky -bottom-4 z-10 -mx-4 mt-5 flex flex-col-reverse gap-2 border-t border-ink-700/60 bg-ink-900 px-4 pb-4 pt-3 sm:flex-row sm:items-center sm:justify-end"><span className="hidden text-xs text-ink-500 sm:mr-auto sm:inline">Ctrl+Enter로 저장</span><button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>취소</button><button type="submit" className="btn-primary" disabled={!title.trim() || saving}>{saving ? "저장 중..." : "저장"}</button></div>
+
+        {actions?.addTodo && !todo.archived ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-secondary text-xs" disabled={saving || duplicating} onClick={() => void duplicate()}>
+              {duplicating ? "복제 중…" : "오늘로 복제"}
+            </button>
+            <span role="status" className="text-xs text-ui-muted">{duplicateMessage}</span>
+          </div>
+        ) : null}
+
+        <div className="todo-edit-footer sticky -bottom-4 z-10 -mx-5 mt-5 flex flex-col-reverse gap-2 border-t border-ui-divider bg-ui-surface px-5 pb-4 pt-3 sm:flex-row sm:items-center sm:justify-end">
+          <span className="hidden text-xs text-ui-muted sm:mr-auto sm:inline">Ctrl+Enter로 저장</span>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>취소</button>
+          <button type="submit" className="btn-primary" disabled={!title.trim() || saving}>{saving ? "저장 중..." : "저장"}</button>
+        </div>
       </form>
     </Modal>
   );

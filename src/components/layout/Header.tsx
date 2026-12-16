@@ -20,47 +20,48 @@ export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearc
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
   useDismissibleDetails(accountMenuRef, activeView);
   const closeAccountMenu = () => { if (accountMenuRef.current) accountMenuRef.current.open = false; };
+  const showQuickAdd = Boolean(onQuickAdd) && activeView !== "today";
   return (
-    <header className="app-topbar sticky top-0 z-40 border-b border-ui-divider bg-ui-canvas">
+    <header className="app-topbar sticky top-0 z-40 border-b border-ui-divider bg-ui-canvas/95 backdrop-blur-md">
       <div className="flex h-14 w-full items-center justify-between gap-3 px-4 sm:px-5 lg:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex items-center gap-2.5 sm:hidden">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-ui-selected text-ui-text">
-              <CalendarCheck2 size={18} />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ui-selected text-ui-text">
+              <CalendarCheck2 size={17} />
             </div>
-            <h1 className="truncate text-base font-bold text-ink-100">Tern</h1>
+            <h1 className="truncate text-base font-bold tracking-tight text-ink-100">Tern</h1>
           </div>
           <HeaderTimer activeView={activeView} />
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2">
           {storageStatus === "offline" ? (
-            <div role="status" title="서버 연결 오류" className="flex items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">
+            <div role="status" title="서버 연결 오류" className="flex items-center gap-1.5 rounded-md border border-danger/35 bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger">
               <AlertCircle size={14} aria-hidden="true" />
-              <span className="sr-only md:not-sr-only">서버 연결 오류</span>
+              <span className="sr-only md:not-sr-only">오프라인 대기</span>
             </div>
           ) : null}
           {onOpenMini ? <button type="button" className="ui-icon-button ui-icon-button--neutral h-8 w-8" onClick={onOpenMini} aria-label="미니 창 열기" title="미니 창 열기"><PanelTop size={15} /></button> : null}
           {onSearch ? (
             <Button variant="secondary" onClick={onSearch} className="app-search-button" title="검색 및 명령 (Ctrl+K)" aria-label="검색 및 명령">
-              <Search size={16} aria-hidden="true" />
+              <Search size={15} aria-hidden="true" />
               <span className="hidden sm:inline">검색</span>
               <kbd className="hidden xl:inline">Ctrl K</kbd>
             </Button>
           ) : null}
-          {onQuickAdd ? (
+          {showQuickAdd ? (
             <Button variant="secondary" className="app-quick-add-button" onClick={onQuickAdd} title="빠른 Todo 추가 (Ctrl+Shift+K)" aria-label="빠른 추가">
-              <Plus size={16} aria-hidden="true" />
+              <Plus size={15} aria-hidden="true" />
               <span className="hidden sm:inline">빠른 추가</span>
             </Button>
           ) : null}
           <details ref={accountMenuRef} className="relative">
-            <summary className="ui-icon-button ui-icon-button--neutral h-9 w-9 list-none cursor-pointer" aria-label="계정 메뉴" title="계정 메뉴"><UserRound size={17} /></summary>
-            <div className="absolute right-0 top-full z-50 mt-2 min-w-40 rounded-md border border-ui-divider bg-ui-elevated p-1.5 shadow-lg">
+            <summary className="ui-icon-button ui-icon-button--neutral h-8 w-8 list-none cursor-pointer" aria-label="계정 메뉴" title="계정 메뉴"><UserRound size={16} /></summary>
+            <div className="absolute right-0 top-full z-50 mt-2 min-w-44 rounded-lg border border-ui-divider bg-ui-elevated p-1.5 shadow-xl">
               <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" onAuxClick={openExternalLink}
                 className="ui-button ui-button--ghost w-full justify-start px-3 text-left text-xs" title="GitHub 저장소 열기" onClick={(event) => { openExternalLink(event); closeAccountMenu(); }}>
                 <Github size={15} />GitHub 저장소
               </a>
-              <button type="button" onClick={() => { closeAccountMenu(); void onLogout(); }} className="ui-button ui-button--ghost w-full justify-start px-3 text-left">
+              <button type="button" onClick={() => { closeAccountMenu(); void onLogout(); }} className="ui-button ui-button--ghost w-full justify-start px-3 text-left text-xs">
                 <LogOut size={15} />로그아웃
               </button>
             </div>

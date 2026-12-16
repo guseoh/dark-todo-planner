@@ -1,6 +1,7 @@
 import { FormEvent, useRef, useState } from "react";
 import { Check, CheckCircle2, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { Goal, GoalType } from "../../types/goal";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 type GoalChecklistProps = {
   title: string;
@@ -28,6 +29,7 @@ export function GoalChecklist({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState("");
+  const [confirmDeleteGoal, setConfirmDeleteGoal] = useState<Goal | null>(null);
   const completedCount = goals.filter((goal) => goal.completed).length;
 
   const execute = async (action: () => Promise<unknown>, failureMessage: string) => {
@@ -83,9 +85,16 @@ export function GoalChecklist({
     await execute(() => onToggle(goal.id), "목표 완료 상태를 변경하지 못했습니다. 다시 시도해 주세요.");
   };
 
-  const remove = async (goal: Goal) => {
-    if (busyRef.current || !window.confirm("목표를 삭제할까요?")) return;
-    await execute(() => onDelete(goal.id), "목표를 삭제하지 못했습니다. 다시 시도해 주세요.");
+  const remove = (goal: Goal) => {
+    if (busyRef.current) return;
+    setConfirmDeleteGoal(goal);
+  };
+
+  const confirmRemove = async () => {
+    if (!confirmDeleteGoal || busyRef.current) return;
+    const target = confirmDeleteGoal;
+    setConfirmDeleteGoal(null);
+    await execute(() => onDelete(target.id), "목표를 삭제하지 못했습니다. 다시 시도해 주세요.");
   };
 
   return (
@@ -162,6 +171,16 @@ export function GoalChecklist({
       ) : (
         <p className="mt-2 text-xs text-ink-500">{emptyTitle}</p>
       )}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteGoal)}
+        title="목표를 삭제할까요?"
+        description={confirmDeleteGoal ? `“${confirmDeleteGoal.title}” 목표가 목록에서 삭제됩니다.` : ""}
+        confirmLabel="삭제"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => { void confirmRemove(); }}
+        onCancel={() => setConfirmDeleteGoal(null)}
+      />
     </section>
   );
 }

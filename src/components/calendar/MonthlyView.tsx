@@ -160,7 +160,7 @@ export function MonthlyView({
               type="button"
               aria-pressed={visibility[key]}
               onClick={() => setVisibility((current) => ({ ...current, [key]: !current[key] }))}
-              className={`calendar-filter-chip inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60 ${
+              className={`calendar-filter-chip inline-flex min-h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60 ${
                 visibility[key]
                   ? "border-ui-focus bg-ui-selected text-ui-text"
                   : "border-dashed border-ui-divider bg-transparent text-ink-500 hover:text-ui-secondary"
@@ -176,7 +176,7 @@ export function MonthlyView({
         ) : null}
       </div>
 
-      {moveFeedback ? <p role={moveFeedback.kind === "error" ? "alert" : "status"} className={`border-l-2 py-2 pl-3 text-xs ${moveFeedback.kind === "error" ? "border-danger/60 text-danger" : "border-success/60 text-ui-secondary"}`}>{moveFeedback.message}</p> : null}
+      {moveFeedback ? <p role={moveFeedback.kind === "error" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-xs ${moveFeedback.kind === "error" ? "border-danger/35 bg-danger/10 text-danger" : "border-success/35 bg-success/10 text-ui-text"}`}>{moveFeedback.message}</p> : null}
       <div className="calendar-v4-month-stage min-w-0">
         <MonthlyCalendar
           currentMonth={currentMonth}

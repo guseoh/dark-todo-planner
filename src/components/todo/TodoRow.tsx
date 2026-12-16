@@ -139,17 +139,17 @@ export function TodoRow({
             <input type="checkbox" className="h-4 w-4 accent-accent-500" checked={selected} onChange={() => onSelect?.(todo.id)} aria-label={`"${todo.title}" 선택`} />
           </label>
         ) : (
-          <button type="button" onClick={() => onToggle(todo.id)} className="todo-complete-button flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus" aria-label={todo.completed ? `"${todo.title}" 미완료로 변경` : `"${todo.title}" 완료로 변경`} title={todo.completed ? "미완료로 변경" : "완료로 변경"}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full border transition ${todo.completed ? "border-success bg-success text-ink-950" : "border-ink-600 text-transparent"}`} aria-hidden="true"><CheckCircle2 size={13} /></span>
+          <button type="button" onClick={() => onToggle(todo.id)} className="todo-complete-button flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus" aria-label={todo.completed ? `"${todo.title}" 미완료로 변경` : `"${todo.title}" 완료로 변경`} title={todo.completed ? "미완료로 변경" : "완료로 변경"}>
+            <span className={`todo-row__check flex h-[19px] w-[19px] items-center justify-center rounded-full border ${todo.completed ? "todo-row__check--done border-success bg-success text-ink-950" : "border-ink-600 text-transparent group-hover:border-ink-400"}`} aria-hidden="true"><CheckCircle2 size={13} /></span>
           </button>
         )}
 
         <button type="button" className="todo-row__content min-w-0 flex-1 rounded-[4px] px-1 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus" onClick={openOrSelect} aria-pressed={selectionMode ? selected : undefined}>
-          <h4 title={todo.title} className={`todo-row__title ${todo.completed ? "todo-row__title--completed" : ""} min-w-0 break-words text-[15px] font-medium leading-6 tracking-[-0.01em] text-ui-text ${todo.completed ? "text-ui-muted line-through" : ""}`}>{todo.title}</h4>
-          {todo.memo ? <p className="todo-row__memo mt-1 line-clamp-2 whitespace-pre-wrap text-[13px] leading-5 text-ui-secondary">{todo.memo}</p> : null}
-          {showMeta ? <div className="todo-row__meta mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden text-xs text-ui-secondary">
+          <h4 title={todo.title} className={`todo-row__title ${todo.completed ? "todo-row__title--completed" : ""} min-w-0 break-words text-[14.5px] font-medium leading-6 tracking-[-0.01em] text-ui-text ${todo.completed ? "text-ui-muted line-through" : ""}`}>{todo.title}</h4>
+          {todo.memo ? <p className="todo-row__memo mt-0.5 line-clamp-2 whitespace-pre-wrap text-[12.5px] leading-5 text-ui-secondary">{todo.memo}</p> : null}
+          {showMeta ? <div className="todo-row__meta mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden text-xs tabular-nums text-ui-secondary">
             {dueDate ? <span className={`todo-row__deadline shrink-0 font-medium ${overdue ? "text-danger" : dueSoon ? "text-warning" : "text-ink-400"}`}>마감 {formatKoreanDate(dueDate, "M/d")} · {overdue ? `${getDaysPast(dueDate, today)}일 지남` : getDdayLabel(dueDate)}</span> : null}
-            {memoPreview ? <span className="todo-row__memo-icon hidden shrink-0 xl:inline-flex" title={memoPreview} role="img" aria-label="메모 있음"><FileText size={12} aria-hidden="true" /></span> : null}
+            {memoPreview ? <span className="todo-row__memo-icon hidden shrink-0 xl:inline-flex text-ui-muted" title={memoPreview} role="img" aria-label="메모 있음"><FileText size={12} aria-hidden="true" /></span> : null}
             {!(hideMediumPriority && todo.priority === "MEDIUM") ? <PriorityBadge priority={todo.priority} compact /> : null}
             {!todo.completed && (todo.workflowStatus === "IN_PROGRESS" || todo.workflowStatus === "BLOCKED") ? <span className={todo.workflowStatus === "BLOCKED" ? "font-medium text-danger" : "text-ink-300"}>{workflowStatusLabels[todo.workflowStatus]}</span> : null}
             {showCategoryBadge ? <span>{todo.category?.name || "미분류"}</span> : null}
@@ -159,32 +159,36 @@ export function TodoRow({
             {projectName ? <span className="inline-flex items-center gap-1 font-medium text-ui-secondary"><span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: getEntityColor(project, actions?.projects) }} aria-hidden="true" />{projectName}</span> : null}
             {showCategoryMeta && !showCategoryBadge && todo.category ? <span className="inline-flex items-center gap-1">{variant === "today" ? <Tag size={12} aria-hidden="true" /> : null}{todo.category.name}</span> : null}
             {showDate && todo.planningState === "SCHEDULED" ? <span className={`inline-flex items-center gap-1 ${scheduledDaysPast ? "text-danger" : ""}`}><CalendarDays size={12} />{formatKoreanDate(todo.date, "M월 d일 E")}{scheduledDaysPast ? ` · ${scheduledDaysPast}일 지남` : ""}</span> : null}
-            {todo.referenceUrl ? <span className="inline-flex items-center gap-1 font-semibold text-accent-200"><ExternalLink size={11} />{todo.referenceLabel || "관련 링크"}</span> : null}
+            {todo.referenceUrl ? <span className="inline-flex items-center gap-1 font-medium text-accent-300"><ExternalLink size={11} />{todo.referenceLabel || "관련 링크"}</span> : null}
           </div> : null}
         </button>
 
-        {!selectionMode && !todo.archived && actions?.updateTodo ? <button type="button" className="icon-btn h-8 w-8 text-ui-muted" title="제목·우선순위 빠른 수정" aria-label={`${todo.title} 인라인 수정`} onClick={beginInline}><Pencil size={13} /></button> : null}
         {!selectionMode && variant === "today" ? (
-          <>
-          <TimerToggleButton todo={todo} />
-          <details ref={menuRef} open={menuOpen} onToggle={(event) => setMenuOpen(event.currentTarget.open)} className="todo-row__more relative z-10 shrink-0">
-            <summary className="ui-icon-button ui-icon-button--neutral h-9 w-9 cursor-pointer list-none" aria-label={`"${todo.title}" 더보기`} title="작업 메뉴">
-              <MoreHorizontal size={17} />
-            </summary>
-            <div className="todo-row__menu absolute right-0 top-full z-40 mt-1 min-w-44 rounded-md border border-ui-divider bg-ui-elevated p-1.5" role="group" aria-label={`"${todo.title}" 작업 메뉴`}>
-              <QuickSnoozeMenu todo={todo} triggerLabel="빠른 미루기" />
-              <button type="button" className="todo-row__menu-action" onClick={() => { onEdit(todo); setMenuOpen(false); }} aria-label={`"${todo.title}" 수정`}>
-                <Pencil size={14} />수정
-              </button>
-              {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="todo-row__menu-action" aria-label={`"${todo.title}" 관련 링크 열기`}><ExternalLink size={14} />관련 링크</a> : null}
-              <button type="button" className="todo-row__menu-action ui-menu-action--danger text-danger hover:bg-danger/10" onClick={() => { handleDelete(); setMenuOpen(false); }} aria-label={`"${todo.title}" 휴지통으로 이동`} title="휴지통으로 이동">
-                <Trash2 size={14} />삭제
-              </button>
-            </div>
-          </details>
-          </>
+          <div className="todo-row__actions flex shrink-0 items-center gap-0.5">
+            <TimerToggleButton todo={todo} />
+            <QuickSnoozeMenu todo={todo} />
+            <details ref={menuRef} open={menuOpen} onToggle={(event) => setMenuOpen(event.currentTarget.open)} className="todo-row__more relative z-10 shrink-0">
+              <summary className="ui-icon-button ui-icon-button--neutral h-8 w-8 cursor-pointer list-none" aria-label={`"${todo.title}" 더보기`} title="작업 메뉴">
+                <MoreHorizontal size={16} />
+              </summary>
+              <div className="todo-row__menu absolute right-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-ui-divider bg-ui-elevated p-1.5 shadow-xl" role="group" aria-label={`"${todo.title}" 작업 메뉴`}>
+                <button type="button" className="todo-row__menu-action" onClick={() => { onEdit(todo); setMenuOpen(false); }} aria-label={`"${todo.title}" 수정`}>
+                  <SquarePen size={14} />상세 편집
+                </button>
+                {!todo.archived && actions?.updateTodo ? (
+                  <button type="button" className="todo-row__menu-action" onClick={beginInline} aria-label={`${todo.title} 인라인 수정`}>
+                    <Pencil size={14} />빠른 수정
+                  </button>
+                ) : null}
+                {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="todo-row__menu-action" aria-label={`"${todo.title}" 관련 링크 열기`}><ExternalLink size={14} />관련 링크</a> : null}
+                <button type="button" className="todo-row__menu-action ui-menu-action--danger text-danger hover:bg-danger/10" onClick={() => { handleDelete(); setMenuOpen(false); }} aria-label={`"${todo.title}" 휴지통으로 이동`} title="휴지통으로 이동">
+                  <Trash2 size={14} />삭제
+                </button>
+              </div>
+            </details>
+          </div>
         ) : !selectionMode ? (
-          <div className="todo-row__actions flex shrink-0 flex-wrap justify-end gap-0.5">
+          <div className="todo-row__actions flex shrink-0 flex-wrap items-center justify-end gap-0.5">
             <TimerToggleButton todo={todo} />
             <QuickSnoozeMenu todo={todo} />
             {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="icon-btn h-8 w-8" aria-label={`"${todo.title}" 관련 링크 열기`} title={todo.referenceLabel || "관련 링크 열기"}><ExternalLink size={13} /></a> : null}

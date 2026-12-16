@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, RotateCcw, Search, SearchCheck, Trash2 } from "lucide-react";
 import { EmptyState } from "../components/common/EmptyState";
 import { Modal } from "../components/common/Modal";
+import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { api } from "../lib/api/client";
 import type { TodoRestorePreview, TodoTrashEntry } from "../types/trash";
 
@@ -24,6 +25,8 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulkAction, setBulkAction] = useState<"restore" | "delete" | null>(null);
   const [bulkResult, setBulkResult] = useState("");
+  const [pendingPermanentDelete, setPendingPermanentDelete] = useState<TodoTrashEntry | null>(null);
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
   const normalizedQuery = query.trim().toLocaleLowerCase("ko-KR");
   const visibleItems = items.filter((item) => !normalizedQuery || item.title.toLocaleLowerCase("ko-KR").includes(normalizedQuery));
 
@@ -72,12 +75,14 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
     }
   };
 
-  const removePermanently = async (item: TodoTrashEntry) => {
-    if (!window.confirm(`“${item.title}”을(를) 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)) return;
+  const confirmRemovePermanently = async () => {
+    if (!pendingPermanentDelete) return;
+    const item = pendingPermanentDelete;
     setWorking(true);
     try {
       await api(`/api/trash/todos/${item.id}`, { method: "DELETE" });
       setItems((current) => current.filter((entry) => entry.id !== item.id));
+      setPendingPermanentDelete(null);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "휴지통 항목을 삭제하지 못했습니다.");
@@ -86,13 +91,14 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
     }
   };
 
-  const emptyTrash = async () => {
-    if (!items.length || !window.confirm(`휴지통의 Todo ${items.length}개를 모두 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)) return;
+  const confirmEmptyAllTrash = async () => {
+    if (!items.length) return;
     setWorking(true);
     try {
       await api("/api/trash/todos", { method: "DELETE" });
       setItems([]);
       setSelected(new Set());
+      setConfirmEmptyTrash(false);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "휴지통을 비우지 못했습니다.");
@@ -134,7 +140,7 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
           <h1 className="text-[23px] font-semibold tracking-tight text-ink-100">휴지통</h1>
           <p className="mt-1 text-sm text-ink-400">삭제된 Todo를 복원하기 전에 어떤 연결이 돌아오는지 미리 확인합니다.</p>
         </div>
-        <button type="button" className="btn-danger min-h-10" onClick={() => void emptyTrash()} disabled={!items.length || working}>
+        <button type="button" className="btn-danger min-h-10" onClick={() => setConfirmEmptyTrash(true)} disabled={!items.length || working}>
           <Trash2 size={16} />
           휴지통 비우기
         </button>
@@ -183,7 +189,7 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
                   <SearchCheck size={14} />
                   복원 검토
                 </button>
-                <button type="button" className="btn-danger trash-row__delete min-h-9 px-3 py-1 text-xs" onClick={() => void removePermanently(item)} disabled={working}>
+                <button type="button" className="btn-danger trash-row__delete min-h-9 px-3 py-1 text-xs" onClick={() => setPendingPermanentDelete(item)} disabled={working}>
                   <Trash2 size={14} />
                   영구 삭제
                 </button>
@@ -230,11 +236,11 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
             </div>
 
             {preview.warnings.length ? (
-              <div className="border-l-2 border-warning/70 py-1 pl-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-warning"><AlertTriangle size={15} />복원 시 변경되는 항목</div>
-                <ul className="mt-2 space-y-1 text-xs text-warning/90">{preview.warnings.map((warning) => <li key={warning}>• {warning}</li>)}</ul>
+              <div className="rounded-lg border border-warning/35 bg-warning/[0.06] px-3 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-warning"><AlertTriangle size={14} />복원 시 변경되는 항목</div>
+                <ul className="mt-1.5 space-y-1 text-xs text-warning/90">{preview.warnings.map((warning) => <li key={warning}>• {warning}</li>)}</ul>
               </div>
-            ) : <p className="border-l-2 border-success/70 py-1 pl-3 text-sm text-ink-300">기존 연결을 그대로 복원할 수 있습니다.</p>}
+            ) : <p className="rounded-lg border border-success/30 bg-success/[0.06] px-3 py-2 text-xs text-ui-secondary">기존 연결을 그대로 복원할 수 있습니다.</p>}
 
             <div className="flex justify-end gap-2 border-t border-ink-700 pt-4">
               <button type="button" className="btn-secondary" onClick={() => setPreview(null)} disabled={working}>취소</button>
@@ -243,6 +249,28 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
           </div>
         </Modal>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingPermanentDelete)}
+        title="영구 삭제"
+        description={pendingPermanentDelete ? `“${pendingPermanentDelete.title}”을(를) 영구 삭제할까요? 삭제한 항목은 되돌릴 수 없습니다.` : ""}
+        confirmLabel="영구 삭제"
+        tone="danger"
+        busy={working}
+        onConfirm={confirmRemovePermanently}
+        onCancel={() => { if (!working) setPendingPermanentDelete(null); }}
+      />
+
+      <ConfirmDialog
+        open={confirmEmptyTrash}
+        title="휴지통 비우기"
+        description={`휴지통의 Todo ${items.length}개를 모두 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.`}
+        confirmLabel="모두 영구 삭제"
+        tone="danger"
+        busy={working}
+        onConfirm={confirmEmptyAllTrash}
+        onCancel={() => { if (!working) setConfirmEmptyTrash(false); }}
+      />
     </div>
   );
 }

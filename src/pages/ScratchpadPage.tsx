@@ -566,9 +566,9 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
   const saveLabel = saveState === "loading" ? "불러오는 중" : saveState === "saving" ? "저장 중..." : saveState === "dirty" ? "저장 대기" : saveState === "error" ? "저장 오류" : "저장됨";
   const lastSavedLabel = updatedAt ? new Date(updatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "";
 
-  const menuButtonClass = "ui-button ui-button--ghost ui-button--sm px-2.5 text-xs font-medium text-ink-300";
-  const menuItemClass = "w-full rounded px-3 py-2 text-left text-xs text-ink-200 hover:bg-ink-800";
-  const menuPanelClass = "absolute right-0 top-full z-40 mt-1 w-48 rounded-md border border-ui-divider bg-ui-elevated p-1 shadow-xl";
+  const menuButtonClass = "ui-button ui-button--ghost ui-button--sm px-2.5 text-xs font-medium text-ui-secondary hover:text-ui-text";
+  const menuItemClass = "w-full rounded-md px-2.5 py-1.5 text-left text-xs text-ui-secondary hover:bg-ui-hover hover:text-ui-text";
+  const menuPanelClass = "absolute right-0 top-full z-40 mt-1 w-48 rounded-lg border border-ui-divider bg-ui-elevated p-1 shadow-xl";
   const editingUnavailable = !loadedRef.current || Boolean(recoveryDraft);
   const toggleMenu = (menu: ScratchpadMenu) => setOpenMenu((current) => current === menu ? null : menu);
   const closeMenuAndRun = (action: () => void) => {
@@ -694,9 +694,9 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
         aria-label="낙서장 편집기"
       /> : <RichScratchpadEditor ref={richEditorRef} positionKey="scratchpad" onActiveFormatChange={setActiveFormat} markdown={content} onChange={applyContent} readOnly={Boolean(recoveryDraft) || saveState === "loading" || (!loadedRef.current && saveState === "error")} zoom={zoom} wrap={wrap} onShortcut={handleEditorKeyDown} /> }
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ui-divider bg-ui-canvas px-3 py-1.5 text-[11px] text-ui-muted">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ui-divider bg-ui-canvas px-3 py-1.5 text-[11px] tabular-nums text-ui-muted">
         <div className="flex min-w-0 items-center gap-3">
-          <span className={saveState === "error" ? "text-danger" : saveState === "saved" ? "text-ink-400" : "text-warning"}>{saveLabel}</span>
+          <span className={saveState === "error" ? "text-danger" : saveState === "saved" ? "text-ui-muted" : "text-warning"}>{saveLabel}</span>
           {sourceMode && !sourcePreview ? <span className="hidden sm:inline">줄 {cursor.line}, 열 {cursor.column}</span> : null}
           <span className="hidden md:inline">단어 {(content.trim().match(/\S+/g)?.length ?? 0).toLocaleString()}개 · {content.length.toLocaleString()}자</span>
         </div>

@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from "react";
 import { Download, FileUp, ShieldAlert } from "lucide-react";
 import { useBackup } from "../../hooks/useBackup";
 import { validateRestorableBackup, type BackupRestorePreview } from "../../lib/backupRestore";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 const MAX_BACKUP_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -13,6 +14,7 @@ export function BackupRestoreCard({ onRestored }: { onRestored: () => Promise<vo
   const [preview, setPreview] = useState<BackupRestorePreview | null>(null);
   const [confirmedText, setConfirmedText] = useState("");
   const [safetyBackupDownloaded, setSafetyBackupDownloaded] = useState(false);
+  const [confirmRestoreOpen, setConfirmRestoreOpen] = useState(false);
 
   const download = async () => {
     if (busy) return;
@@ -74,7 +76,7 @@ export function BackupRestoreCard({ onRestored }: { onRestored: () => Promise<vo
 
   const restore = async () => {
     if (busy || !preview || !safetyBackupDownloaded || confirmedText !== "복원") return;
-    if (!window.confirm("현재 서버 데이터가 선택한 백업으로 대체됩니다. 이 작업은 실행 취소할 수 없습니다. 계속할까요?")) return;
+    setConfirmRestoreOpen(false);
     setBusy(true);
     setError("");
     setMessage("");
@@ -114,7 +116,7 @@ export function BackupRestoreCard({ onRestored }: { onRestored: () => Promise<vo
           <label className="block text-xs font-semibold text-ink-300">복원을 진행하려면 아래에 복원을 입력하세요.
             <input className="field mt-2" autoComplete="off" value={confirmedText} onChange={(event) => setConfirmedText(event.target.value)} placeholder="복원" disabled={busy} />
           </label>
-          <button type="button" className="btn-danger" onClick={() => void restore()} disabled={busy || !safetyBackupDownloaded || confirmedText !== "복원"}>
+          <button type="button" className="btn-danger" onClick={() => setConfirmRestoreOpen(true)} disabled={busy || !safetyBackupDownloaded || confirmedText !== "복원"}>
             {busy ? "복원 중..." : "현재 데이터 대체 및 복원"}
           </button>
           {!safetyBackupDownloaded ? <p className="text-xs text-ink-500">데이터 보호를 위해 현재 세션에서 전체 JSON 백업 다운로드가 먼저 필요합니다.</p> : null}
@@ -122,6 +124,16 @@ export function BackupRestoreCard({ onRestored }: { onRestored: () => Promise<vo
       ) : null}
       {message ? <p className="text-xs font-semibold text-success" role="status">{message}</p> : null}
       {error ? <p className="text-xs font-semibold text-danger" role="alert">{error}</p> : null}
+      <ConfirmDialog
+        open={confirmRestoreOpen}
+        title="현재 데이터를 백업으로 대체할까요?"
+        description="현재 서버 데이터가 선택한 백업으로 대체됩니다. 이 작업은 실행 취소할 수 없습니다."
+        confirmLabel="대체 및 복원"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => { void restore(); }}
+        onCancel={() => setConfirmRestoreOpen(false)}
+      />
     </section>
   );
 }

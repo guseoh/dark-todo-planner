@@ -37,18 +37,18 @@ describe("Today page overdue work", () => {
     expect(html).toContain("오늘 계획하기, 지난 일정 1개");
   });
 
-  it("renders the dock by default and preserves a stored collapsed preference", () => {
+  it("defaults to a focused 1-column layout and opens the side rail when expanded is stored", () => {
     localStorage.removeItem("dark-todo-planner:today-right-sidebar");
-    const expanded = renderToStaticMarkup(<TodayPage {...props} />);
-    expect(expanded).toContain('data-rail-docked="true"');
-    expect(expanded).toContain('id="today-right-sidebar"');
-    expect(expanded).toContain("주간 목표");
-    localStorage.setItem("dark-todo-planner:today-right-sidebar", "collapsed");
+    const focused = renderToStaticMarkup(<TodayPage {...props} />);
+    expect(focused).toContain('data-rail-docked="false"');
+    expect(focused).toContain("오른쪽 사이드바 펼치기");
+    expect(focused).toMatch(/id="today-right-sidebar"[^>]*hidden/);
+    localStorage.setItem("dark-todo-planner:today-right-sidebar", "expanded");
     try {
-      const collapsed = renderToStaticMarkup(<TodayPage {...props} />);
-      expect(collapsed).toContain('data-rail-docked="false"');
-      expect(collapsed).toContain("오른쪽 사이드바 펼치기");
-      expect(collapsed).toMatch(/id="today-right-sidebar"[^>]*hidden/);
+      const expanded = renderToStaticMarkup(<TodayPage {...props} />);
+      expect(expanded).toContain('data-rail-docked="true"');
+      expect(expanded).toContain('id="today-right-sidebar"');
+      expect(expanded).toContain("주간 목표");
     } finally { localStorage.removeItem("dark-todo-planner:today-right-sidebar"); }
   });
 

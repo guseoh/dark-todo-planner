@@ -6,6 +6,7 @@ import type { Project } from "../../types/project";
 import type { Todo, TodoInput } from "../../types/todo";
 import { CategoryHeader } from "../category/CategoryHeader";
 import { EmptyState } from "../common/EmptyState";
+import { Modal } from "../common/Modal";
 import { InlineTodoAdd } from "./InlineTodoAdd";
 import { TodoRow } from "./TodoRow";
 import { groupSelectionState } from "../../lib/selection";
@@ -70,15 +71,26 @@ export function CategoryTodoGroup({
 }: CategoryTodoGroupProps) {
   const [adding, setAdding] = useState(false);
   const [showAllTodos, setShowAllTodos] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingCategory, setDeletingCategory] = useState(false);
   const categoryId = group.category?.id;
   const visibleTodos = selectionMode || showAllTodos ? group.todos : group.todos.slice(0, 5);
   const hiddenTodoCount = selectionMode ? 0 : Math.max(group.todos.length - visibleTodos.length, 0);
 
-  const handleDeleteCategory = async () => {
+  const handleDeleteCategory = () => {
     if (!group.category) return;
-    if (!window.confirm(`"${group.category.name}" 카테고리를 삭제할까요?`)) return;
-    const deleteTodos = window.confirm("하위 Todo도 함께 삭제할까요?\n\n확인: 카테고리와 Todo 함께 삭제\n취소: Todo는 미분류로 이동");
-    await onDeleteCategory(group.category.id, deleteTodos ? "deleteTodos" : "moveTodos");
+    setConfirmDeleteOpen(true);
+  };
+
+  const runDeleteCategory = async (mode: "moveTodos" | "deleteTodos") => {
+    if (!group.category || deletingCategory) return;
+    setDeletingCategory(true);
+    try {
+      await onDeleteCategory(group.category.id, mode);
+      setConfirmDeleteOpen(false);
+    } finally {
+      setDeletingCategory(false);
+    }
   };
 
   return (
@@ -165,6 +177,25 @@ export function CategoryTodoGroup({
             ) : null}
           </div>
         </div>
+      ) : null}
+      {confirmDeleteOpen && group.category ? (
+        <Modal
+          title={`“${group.category.name}” 카테고리를 삭제할까요?`}
+          description="이 카테고리에 속한 할 일을 미분류로 남길지, 함께 삭제할지 선택해 주세요."
+          onClose={() => { if (!deletingCategory) setConfirmDeleteOpen(false); }}
+          size="md"
+          closeOnBackdrop={!deletingCategory}
+        >
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" className="btn-secondary" disabled={deletingCategory} onClick={() => setConfirmDeleteOpen(false)}>취소</button>
+            <button type="button" className="btn-secondary" disabled={deletingCategory} onClick={() => { void runDeleteCategory("moveTodos"); }}>
+              할 일은 미분류로 남기기
+            </button>
+            <button type="button" className="btn-danger" disabled={deletingCategory} onClick={() => { void runDeleteCategory("deleteTodos"); }}>
+              {deletingCategory ? "삭제 중..." : "할 일도 함께 삭제"}
+            </button>
+          </div>
+        </Modal>
       ) : null}
     </section>
   );

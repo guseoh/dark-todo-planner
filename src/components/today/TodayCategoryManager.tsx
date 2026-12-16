@@ -35,12 +35,16 @@ export function TodayCategoryManager({
 }: TodayCategoryManagerProps) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (open) return;
     setCreating(false);
     setEditing(null);
+    setDeletingCategory(null);
+    setDeletingBusy(false);
     setError("");
   }, [open]);
 
@@ -82,18 +86,19 @@ export function TodayCategoryManager({
     }
   };
 
-  const deleteCategory = async (category: Category) => {
-    if (!window.confirm(`"${category.name}" 카테고리를 삭제할까요?`)) return;
-    const deleteTodos = window.confirm(
-      "하위 Todo도 함께 삭제할까요?\n\n확인: 카테고리와 Todo 함께 삭제\n취소: Todo는 미분류로 이동",
-    );
-
+  const confirmDeleteCategory = async (mode: "moveTodos" | "deleteTodos") => {
+    if (!deletingCategory || deletingBusy) return;
+    const target = deletingCategory;
+    setDeletingBusy(true);
     try {
       setError("");
-      await onDeleteCategory(category.id, deleteTodos ? "deleteTodos" : "moveTodos");
-      onCategoryDeleted(category.id);
+      await onDeleteCategory(target.id, mode);
+      onCategoryDeleted(target.id);
+      setDeletingCategory(null);
     } catch (cause) {
       setError(getMessage(cause, "카테고리를 삭제하지 못했습니다."));
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -134,7 +139,7 @@ export function TodayCategoryManager({
                     <button type="button" className="icon-btn h-9 w-9 rounded-md" onClick={() => void moveCategory(category.id, -1)} disabled={index === 0} aria-label={`${category.name} 위로 이동`} title="위로 이동"><ChevronUp size={14} /></button>
                     <button type="button" className="icon-btn h-9 w-9 rounded-md" onClick={() => void moveCategory(category.id, 1)} disabled={index === categories.length - 1} aria-label={`${category.name} 아래로 이동`} title="아래로 이동"><ChevronDown size={14} /></button>
                     <button type="button" className="icon-btn h-9 w-9 rounded-md" onClick={() => setEditing(category)} aria-label={`${category.name} 수정`} title="수정"><Pencil size={14} /></button>
-                    <button type="button" className="icon-btn h-9 w-9 rounded-md hover:border-danger hover:text-danger" onClick={() => void deleteCategory(category)} aria-label={`${category.name} 삭제`} title="삭제"><Trash2 size={14} /></button>
+                    <button type="button" className="icon-btn h-9 w-9 rounded-md hover:border-danger hover:text-danger" onClick={() => setDeletingCategory(category)} aria-label={`${category.name} 삭제`} title="삭제"><Trash2 size={14} /></button>
                   </div>
                 </div>
               ))}
@@ -152,6 +157,26 @@ export function TodayCategoryManager({
       {editing ? (
         <Modal title="카테고리 수정" description="이름, 설명, 색상과 아이콘을 수정합니다." onClose={() => setEditing(null)}>
           <CategoryForm category={editing} onSubmit={updateCategory} onCancel={() => setEditing(null)} submitLabel="변경 저장" />
+        </Modal>
+      ) : null}
+
+      {deletingCategory ? (
+        <Modal
+          title={`“${deletingCategory.name}” 카테고리를 삭제할까요?`}
+          description="이 카테고리에 속한 할 일을 미분류로 남길지, 함께 삭제할지 선택해 주세요."
+          onClose={() => { if (!deletingBusy) setDeletingCategory(null); }}
+          size="md"
+          closeOnBackdrop={!deletingBusy}
+        >
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" className="btn-secondary" disabled={deletingBusy} onClick={() => setDeletingCategory(null)}>취소</button>
+            <button type="button" className="btn-secondary" disabled={deletingBusy} onClick={() => { void confirmDeleteCategory("moveTodos"); }}>
+              할 일은 미분류로 남기기
+            </button>
+            <button type="button" className="btn-danger" disabled={deletingBusy} onClick={() => { void confirmDeleteCategory("deleteTodos"); }}>
+              {deletingBusy ? "삭제 중..." : "할 일도 함께 삭제"}
+            </button>
+          </div>
         </Modal>
       ) : null}
     </>

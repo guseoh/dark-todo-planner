@@ -127,7 +127,7 @@ export function TodayPage({
   const [planningOpen, setPlanningOpen] = useState(false);
   const [wideWindow, setWideWindow] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1100px)").matches);
   const [dockedRailOpen, setDockedRailOpen] = useState(() => {
-    try { return localStorage.getItem("dark-todo-planner:today-right-sidebar") !== "collapsed"; } catch { return true; }
+    try { return localStorage.getItem("dark-todo-planner:today-right-sidebar") === "expanded"; } catch { return false; }
   });
   const [drawerRailOpen, setDrawerRailOpen] = useState(false);
   const railToggleRef = useRef<HTMLButtonElement>(null);
@@ -310,7 +310,7 @@ export function TodayPage({
         </div>
         <div className="today-header__status" role="group" aria-label="오늘 작업 현황">
           {stats.todayTotal > 0 ? (
-            <div className="today-desktop-progress">
+            <div className="today-desktop-progress tabular-nums">
               <span className="today-header__completion">진행 <strong>{stats.todayCompleted}</strong> / {stats.todayTotal}</span>
               <progress aria-label="오늘 진행률" max={stats.todayTotal} value={stats.todayCompleted} />
             </div>
@@ -318,9 +318,9 @@ export function TodayPage({
           <button ref={railToggleRef} type="button" className="today-plan-toggle today-rail-toggle"
             aria-label={railOpen ? "오른쪽 사이드바 접기" : "오른쪽 사이드바 펼치기"}
             aria-expanded={railOpen} aria-controls={wideWindow || drawerRailOpen ? "today-right-sidebar" : undefined}
-            title="시간·주간 사이드바 (Ctrl+Shift+B)" onClick={toggleRail}>
+            title="시간·주간 보조 패널 (Ctrl+Shift+B)" onClick={toggleRail}>
             {railOpen ? <PanelRightClose size={15} aria-hidden="true" /> : <PanelRightOpen size={15} aria-hidden="true" />}
-            <span>사이드바</span>
+            <span>보조 패널</span>
           </button>
           <button type="button" className="today-plan-toggle"
             aria-label={overdueTodos.length ? `오늘 계획하기, 지난 일정 ${overdueTodos.length}개` : "오늘 계획하기"}
@@ -345,11 +345,11 @@ export function TodayPage({
       </header>
 
       <div className="today-workspace" data-rail-docked={wideWindow && dockedRailOpen}>
-        <div className="today-workspace__main min-w-0 space-y-3">
+        <div className="today-workspace__main today-main-column min-w-0 space-y-4">
           <section className="today-capture-section" aria-label="빠른 작업 입력">
             <div className="today-composer today-quick-capture">
               <TodoForm onAdd={onAdd} defaultDate={today} defaultCategoryId={inlineCategoryId}
-                compact collapsible alwaysOpen todayCompact showSyntaxHint={false} submitLabel="추가"
+                compact collapsible alwaysOpen todayCompact showSyntaxHint submitLabel="추가"
                 categories={categories} projects={activeProjects} />
             </div>
           </section>
@@ -359,10 +359,10 @@ export function TodayPage({
               <button type="button" onClick={() => setPlanningOpen(true)}>검토하기</button>
             </div>
           ) : null}
-          <section className="today-task-section space-y-2" aria-label="오늘 Todo" data-density={compactRows ? "compact" : "comfortable"}>
+          <section className="today-task-section space-y-2.5" aria-label="오늘 Todo" data-density={compactRows ? "compact" : "comfortable"}>
             <div className="today-task-heading">
-              <h3 className="text-[17px] font-semibold tracking-tight text-ui-text">오늘 할 일</h3>
-              {activeTodos.length > 1 ? <span className="today-task-count">{activeTodos.length}개 남음</span> : null}
+              <h3 className="text-[16px] font-semibold tracking-tight text-ui-text">오늘 할 일</h3>
+              {activeTodos.length > 1 ? <span className="today-task-count tabular-nums">{activeTodos.length}개 남음</span> : null}
             </div>
             {hasTodayTodos ? (
               <div className="today-category-nav border-b border-ui-divider bg-ui-canvas py-1">
@@ -482,7 +482,7 @@ export function TodayPage({
             <div className="today-right-sidebar__scroll"><TodayPlanningRail {...rail} /></div>
           </div>
         ) : drawerRailOpen ? (
-          <Modal title="시간 · 주간 계획" size="sm" placement="right" onClose={() => setDrawerRailOpen(false)}>
+          <Modal title="시간 · 주간 계획" size="sm" placement="right" closeOnBackdrop onClose={() => setDrawerRailOpen(false)}>
             <div id="today-right-sidebar"><TodayPlanningRail {...rail} /></div>
           </Modal>
         ) : null}

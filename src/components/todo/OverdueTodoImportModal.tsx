@@ -9,6 +9,7 @@ import {
 } from "../../lib/todoRecovery";
 import type { Todo } from "../../types/todo";
 import { Modal } from "../common/Modal";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 type OverdueTodoImportModalProps = {
   todos: Todo[];
@@ -27,6 +28,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
   const [result, setResult] = useState<OverdueTodoImportResult | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleteNotice, setDeleteNotice] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string; date: string | null } | null>(null);
   const duplicateTodoIds = useMemo(() => getDuplicateTodoIds(todos), [todos]);
   const groupedTodos = useMemo(() => {
     const groups = new Map<string, Todo[]>();
@@ -99,11 +101,17 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
     });
   };
 
-  const deleteSelected = async (ids: string[], label: string, date: string | null = null) => {
+  const requestDeleteSelected = (ids: string[], label: string, date: string | null = null) => {
     if (busy) return;
     const targets = [...new Set(ids)].filter((id) => visibleIds.has(id));
     if (!targets.length) return;
-    if (!window.confirm(label + " " + targets.length + "개를 휴지통으로 이동할까요? 휴지통에서 복원할 수 있습니다.")) return;
+    setPendingDelete({ ids: targets, label, date });
+  };
+
+  const confirmDeleteSelected = async () => {
+    if (busy || !pendingDelete) return;
+    const { ids: targets, date } = pendingDelete;
+    setPendingDelete(null);
     setDeletingDate(date || "selected");
     setResult(null);
     setDeleteNotice("");
@@ -127,9 +135,9 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
     }
   };
 
-  const deleteDateTodos = async (date: string, dateTodos: Todo[]) => {
+  const deleteDateTodos = (date: string, dateTodos: Todo[]) => {
     const label = formatKoreanDate(date, "M월 d일 EEEE");
-    await deleteSelected(dateTodos.map((todo) => todo.id), label + "의 Todo");
+    requestDeleteSelected(dateTodos.map((todo) => todo.id), label + "의 할 일", date);
   };
 
   const selectAll = () => {
@@ -240,7 +248,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
                     <ChevronDown size={16} className={`transition-transform ${expanded ? "" : "-rotate-90"}`} aria-hidden="true" />
                   </button>
                   <button type="button" className="overdue-review__date-delete"
-                    onClick={() => void deleteDateTodos(date, dateTodos)}
+                    onClick={() => deleteDateTodos(date, dateTodos)}
                     disabled={busy} aria-label={formatKoreanDate(date, "M월 d일") + " Todo 전체 삭제"}
                     title="이 날짜의 Todo를 휴지통으로 이동">
                     <Trash2 size={15} aria-hidden="true" />
@@ -278,7 +286,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
 
         <div className="overdue-review__footer">
           <Button variant="danger" size="sm" className="overdue-review__bulk-delete"
-            onClick={() => void deleteSelected(selectedVisibleIds, "선택한 Todo")}
+            onClick={() => requestDeleteSelected(selectedVisibleIds, "선택한 할 일")}
             disabled={!selectedVisibleIds.length || busy}>
             <Trash2 size={15} aria-hidden="true" />선택 {selectedVisibleIds.length}개 삭제
           </Button>
@@ -296,6 +304,16 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="휴지통으로 이동할까요?"
+        description={pendingDelete ? `${pendingDelete.label} ${pendingDelete.ids.length}개를 휴지통으로 이동합니다. 휴지통에서 복원할 수 있습니다.` : ""}
+        confirmLabel="휴지통으로 이동"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => { void confirmDeleteSelected(); }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </Modal>
   );
 }

@@ -121,9 +121,9 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
     const active = activeView === item.id;
     return (
       <button key={item.id} type="button" onClick={() => onChangeView(item.id)} aria-label={item.label} aria-current={active ? "page" : undefined} title={collapsed && !hoverExpanded ? item.label : undefined}
-        className={`app-nav-button relative flex min-h-[39px] w-full items-center rounded-[4px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/45 ${active ? "bg-ui-selected font-semibold text-ui-text" : "text-ui-secondary hover:bg-ui-hover hover:text-ui-text"} ${showExpandedContent ? "gap-3 px-3 text-left" : "justify-center px-2"}`}>
-        {active ? <span aria-hidden="true" className="app-nav-indicator absolute bottom-2 left-0 top-2 w-0.5 bg-ui-focus" /> : null}
-        <Icon size={17} className="shrink-0" />
+        className={`app-nav-button relative flex min-h-[36px] w-full items-center rounded-md text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/45 ${active ? "bg-ui-selected font-semibold text-ui-text" : "text-ui-secondary hover:bg-ui-hover hover:text-ui-text"} ${showExpandedContent ? "gap-2.5 px-2.5 text-left" : "justify-center px-2"}`}>
+        {active ? <span aria-hidden="true" className="app-nav-indicator absolute bottom-2 left-0 top-2 w-[2.5px] rounded-r-full bg-ui-focus" /> : null}
+        <Icon size={16} className="shrink-0" />
         {showExpandedContent ? <span className="truncate">{item.label}</span> : null}
       </button>
     );
@@ -131,35 +131,35 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
 
   return (
     <>
-      <aside className={`sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 self-start transition-[width] duration-150 ease-out sm:block ${!inlineExpanded && hoverExpanded ? "z-[35]" : "z-20"} ${inlineExpanded ? "w-[218px]" : "w-16"}`} data-sidebar-mode={mode} data-compact-window={compactWindow ? "true" : "false"} data-sidebar-hover-expanded={hoverExpanded ? "true" : "false"}>
-        <nav className={`flex h-full min-h-0 flex-col border-r border-ui-divider bg-[var(--sidebar-bg)] px-2 py-2.5 ${!inlineExpanded && hoverExpanded ? "absolute left-0 top-0 z-30 w-[218px] shadow-xl" : "w-full"}`} onMouseEnter={openHoverPanel} onMouseLeave={closeHoverPanel} onFocusCapture={openHoverPanel} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) closeHoverPanel(); }}>
-          <div className={`mb-3 flex shrink-0 items-center ${showExpandedContent ? "justify-between gap-1" : "flex-col gap-1.5"}`}>
+      <aside className={`sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 self-start transition-[width] duration-150 ease-out sm:block ${!inlineExpanded && hoverExpanded ? "z-[35]" : "z-20"} ${inlineExpanded ? "w-[216px]" : "w-16"}`} data-sidebar-mode={mode} data-compact-window={compactWindow ? "true" : "false"} data-sidebar-hover-expanded={hoverExpanded ? "true" : "false"}>
+        <nav className={`flex h-full min-h-0 flex-col border-r border-ui-divider bg-[var(--sidebar-bg)] px-2 py-2.5 ${!inlineExpanded && hoverExpanded ? "absolute left-0 top-0 z-30 w-[216px] shadow-xl" : "w-full"}`} onMouseEnter={openHoverPanel} onMouseLeave={closeHoverPanel} onFocusCapture={openHoverPanel} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) closeHoverPanel(); }}>
+          <div className={`mb-3.5 flex shrink-0 items-center ${showExpandedContent ? "justify-between gap-1" : "flex-col gap-1.5"}`}>
             <button type="button" onClick={() => onChangeView("today")} aria-label="Tern 홈" title={collapsed && !hoverExpanded ? "Tern" : undefined}
-              className={`flex min-h-10 min-w-0 items-center rounded-[4px] text-left transition-colors hover:bg-ui-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus ${showExpandedContent ? "gap-2 px-1" : "justify-center px-2"}`}>
-              <span className="sidebar-brand-mark flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-ui-divider bg-ui-surface text-ui-text"><CalendarCheck size={18} /></span>
-              {showExpandedContent ? <span className="min-w-0"><span className="block truncate text-sm font-bold text-ink-100">Tern</span><span className="block truncate text-xs text-ink-500">개인 작업 관리</span></span> : null}
+              className={`flex min-h-9 min-w-0 items-center rounded-md text-left transition-colors hover:bg-ui-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus ${showExpandedContent ? "gap-2.5 px-1.5" : "justify-center px-2"}`}>
+              <span className="sidebar-brand-mark flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-ui-divider bg-ui-surface text-ui-focus"><CalendarCheck size={16} /></span>
+              {showExpandedContent ? <span className="min-w-0"><span className="block truncate text-[13.5px] font-bold tracking-tight text-ink-100">Tern</span><span className="block truncate text-[11px] text-ink-500">개인 작업 관리</span></span> : null}
             </button>
             {!compactWindow ? <button type="button" onClick={toggleMode}
-              className="ui-icon-button ui-icon-button--neutral h-8 w-8 shrink-0"
+              className="ui-icon-button ui-icon-button--neutral h-7 w-7 shrink-0"
               aria-label={collapsed ? "사이드바 펼쳐서 고정" : "사이드바 축소"} aria-pressed={!collapsed}
               aria-keyshortcuts="Control+B" title={`${collapsed ? "사이드바 펼쳐서 고정" : "사이드바 축소"} (Ctrl+B)`}>
-              {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
+              {collapsed ? <PanelLeftOpen size={15} aria-hidden="true" /> : <PanelLeftClose size={15} aria-hidden="true" />}
             </button> : null}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5">
-            <div className="space-y-3">
+            <div className="space-y-4">
               {navGroups.map((group, index) => (
-                <section key={group.label} className={!showExpandedContent && index > 0 ? "border-t border-ink-700/60 pt-3" : ""}>
-                  {showExpandedContent ? <p className="mb-1.5 px-3 text-xs font-medium text-ink-500">{group.label}</p> : null}
-                  <div className="space-y-1">{group.items.map(renderDesktopItem)}</div>
+                <section key={group.label} className={!showExpandedContent && index > 0 ? "border-t border-ui-divider pt-3" : ""}>
+                  {showExpandedContent ? <p className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide text-ink-500">{group.label}</p> : null}
+                  <div className="space-y-0.5">{group.items.map(renderDesktopItem)}</div>
                 </section>
               ))}
             </div>
           </div>
 
-          <div className="mt-2 shrink-0 border-t border-ink-700/70 pt-2">
-            <div className="space-y-1">
+          <div className="mt-2 shrink-0 border-t border-ui-divider pt-2">
+            <div className="space-y-0.5">
               {renderDesktopItem(settingsItem)}
               {renderDesktopItem(trashItem)}
             </div>

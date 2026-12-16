@@ -136,7 +136,7 @@ export function WeeklyView({
             <button type="button" className="btn-secondary min-h-9 px-2 text-xs" onClick={backToThisWeek}>오늘</button>
           </div>
         </div>
-        <p className="mt-2 text-xs text-ui-secondary">
+        <p className="mt-2 text-xs tabular-nums text-ui-secondary">
           {weekActiveCount}개 미완료 · {formatCompletionRate(weekTodos.length, weekRate)} 완료 · 주간 목표 {completedWeeklyGoals}/{weeklyGoals.length}
         </p>
       </section>
@@ -159,7 +159,7 @@ export function WeeklyView({
               <button
                 key={date}
                 type="button"
-                className={`weekly-day calendar-v4-week-day min-w-0 border border-ui-divider px-2.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus ${
+                className={`weekly-day calendar-v4-week-day min-w-0 rounded-md border border-ui-divider px-2.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus ${
                   selected
                     ? "bg-ui-selected text-ui-text"
                     : "bg-transparent hover:bg-ui-hover"
@@ -171,8 +171,8 @@ export function WeeklyView({
                   <span className={`text-xs font-bold ${selected ? "text-ink-100" : dayLabelTone(index)}`}>{formatKoreanDate(day, "E요일")}</span>
                   {isToday ? <span className="border-b border-ui-focus text-[10px] font-medium text-ui-secondary">오늘</span> : null}
                 </div>
-                <p className="mt-0.5 text-[11px] text-ink-500">{formatKoreanDate(day, "M월 d일")}</p>
-                <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px]">
+                <p className="mt-0.5 text-[11px] tabular-nums text-ink-500">{formatKoreanDate(day, "M월 d일")}</p>
+                <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] tabular-nums">
                   <span className={active ? "font-bold text-warning" : "text-ink-600"}>미완료 {active}</span>
                   <span className="text-ink-500">완료 {completed}</span>
 
@@ -187,10 +187,10 @@ export function WeeklyView({
         onSelect={setSelectedDate} onOpenTodo={setEditingTodo} onSchedule={schedule} onReloadTodos={onReloadTodos} />
       <section className="app-card calendar-week-right py-4" aria-labelledby="selected-day-title">
         <UnscheduledCalendarTodos todos={todos} onAssign={(todo) => schedule(todo, selectedDate)} />
-        <div className="calendar-week-right__heading flex flex-col gap-3 border-b border-ink-700/55 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="calendar-week-right__heading flex flex-col gap-3 border-b border-ui-divider pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 id="selected-day-title" className="text-base font-bold text-ink-100">{formatKoreanDate(selectedDate, "M월 d일 EEEE")}</h3>
-            <p className="mt-0.5 text-xs text-ink-500">미완료 {selectedActiveTodos.length}개 · 완료 {selectedCompletedTodos.length}개</p>
+            <p className="mt-0.5 text-xs tabular-nums text-ink-500">미완료 {selectedActiveTodos.length}개 · 완료 {selectedCompletedTodos.length}개</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button

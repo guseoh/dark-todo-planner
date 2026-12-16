@@ -276,8 +276,10 @@ export function TodoForm({
     );
   }
 
+  const hasTitle = Boolean(title.trim());
+
   return (
-    <form onSubmit={handleSubmit} className={`todo-composer-form ${collapsible ? "todo-composer-form--inline" : ""} ${layout === "stacked" ? "todo-composer-form--stacked" : ""}`}
+    <form onSubmit={handleSubmit} className={`todo-composer-form ${collapsible ? "todo-composer-form--inline" : ""} ${todayCompact ? "todo-composer-form--today-compact" : ""} ${layout === "stacked" ? "todo-composer-form--stacked" : ""}`}
       aria-label="Todo 빠른 추가"
       onKeyDown={(event) => {
         if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229 || composing)) {
@@ -305,7 +307,8 @@ export function TodoForm({
         }
       }}>
       <div className="todo-composer-form__main">
-        <div className="todo-composer-form__title">
+        <div className="todo-composer-form__title flex items-center gap-2">
+          {todayCompact ? <Plus size={16} className="shrink-0 text-ui-muted" aria-hidden="true" /> : null}
           <input
             ref={titleInputRef}
             data-quick-todo-input="true"
@@ -317,13 +320,17 @@ export function TodoForm({
             autoFocus={autoFocus}
             onFocus={() => setTitleFocused(true)}
             onBlur={() => setTitleFocused(false)}
-            placeholder={placeholder ?? (alwaysOpen ? "할 일을 입력하고 Enter" : collapsible ? "할 일 이름" : "무엇을 할 예정인가요?")}
+            placeholder={placeholder ?? (alwaysOpen ? "할 일을 입력하고 Enter (예: 내일 !high @프로젝트)" : collapsible ? "할 일 이름" : "무엇을 할 예정인가요?")}
             aria-label="Todo 제목"
           />
         </div>
         {collapsible ? (
-          <button type="submit" className="todo-composer-form__submit todo-composer-form__submit--quiet"
-            disabled={saving || composing || !title.trim()} aria-label={submitLabel}>
+          <button
+            type="submit"
+            className={`todo-composer-form__submit ${hasTitle ? "todo-composer-form__submit--active" : "todo-composer-form__submit--quiet"}`}
+            disabled={saving || composing || !hasTitle}
+            aria-label={submitLabel}
+          >
             {saving ? "저장 중..." : submitLabel}
           </button>
         ) : null}
@@ -333,9 +340,11 @@ export function TodoForm({
             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         ) : null}
-        {!collapsible ? <button type="submit" className="btn-secondary todo-composer-form__submit" disabled={saving}>
-          <Plus size={16} aria-hidden="true" />{saving ? "저장 중..." : submitLabel}
-        </button> : null}
+        {!collapsible ? (
+          <button type="submit" className={`${hasTitle ? "btn-primary" : "btn-secondary"} todo-composer-form__submit`} disabled={saving}>
+            <Plus size={16} aria-hidden="true" />{saving ? "저장 중..." : submitLabel}
+          </button>
+        ) : null}
       </div>
       <div className={collapsible ? "todo-composer-form__meta-row" : "todo-composer-form__meta-row--standard"}>
       {collapsible ? (
@@ -361,14 +370,25 @@ export function TodoForm({
             </div>
           </details>
           {todayCompact ? (
-            <label className="todo-composer-priority" data-priority={priority}>
-              <input type="range" min={0} max={2} step={1}
-                value={priority === "LOW" ? 0 : priority === "MEDIUM" ? 1 : 2}
-                aria-label="우선순위" aria-valuetext={priority === "LOW" ? "낮음" : priority === "MEDIUM" ? "보통" : "높음"}
-                disabled={saving}
-                onChange={(event) => setPriority((["LOW", "MEDIUM", "HIGH"] as const)[Number(event.target.value)])} />
-              <span>{priority === "LOW" ? "낮음" : priority === "MEDIUM" ? "보통" : "높음"}</span>
-            </label>
+            <div className="todo-priority-segment" role="group" aria-label="우선순위">
+              {([
+                { value: "LOW", label: "낮음" },
+                { value: "MEDIUM", label: "보통" },
+                { value: "HIGH", label: "높음" },
+              ] as const).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="todo-priority-segment__btn"
+                  data-priority={option.value}
+                  aria-pressed={priority === option.value}
+                  disabled={saving}
+                  onClick={() => setPriority(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           ) : (
           <InlineSelectMenu label="우선순위" value={priority} menuRef={priorityMenuRef}
             icon={<Flag size={14} aria-hidden="true" />}
@@ -394,7 +414,7 @@ export function TodoForm({
         <button type="button" className="todo-composer-form__toggle"
           onClick={() => { closeMenus(); setShowDetails((value) => !value); }} aria-expanded={showDetails} aria-controls={detailsId}>
           {collapsible ? <SlidersHorizontal size={14} aria-hidden="true" /> : <ChevronDown className={showDetails ? "rotate-180 transition-transform" : "transition-transform"} size={14} aria-hidden="true" />}
-          {showDetails ? "상세 옵션 닫기" : "상세 옵션"}
+          {showDetails ? "상세 닫기" : "상세 옵션"}
         </button>
         {onCancel ? <button type="button" className="todo-composer-form__toggle" onClick={onCancel} disabled={saving}>취소</button> : null}
         {collapsible && !alwaysOpen ? (
@@ -405,21 +425,26 @@ export function TodoForm({
       </div>
       </div>
       {chips.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="빠른 문법 적용">
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="빠른 문법 적용">
           {chips.map(({ start, end, text, value }) => (
-            <button key={start} type="button" className="todo-composer-chip rounded-full" aria-label={`${text} 제거`}
+            <button key={start} type="button" className="todo-composer-chip rounded-md" aria-label={`${text} 제거`}
               onClick={() => {
                 setTitle(title.slice(0, start) + title.slice(end));
                 titleInputRef.current?.focus();
               }}>
-              {text === value ? text : `${text} · ${value}`}
+              <span>{text === value ? text : `${text} · ${value}`}</span>
+              <span aria-hidden="true" className="ml-0.5 text-ui-muted">×</span>
             </button>
           ))}
         </div>
       ) : null}
       {saveError ? <p role="alert" className="mt-2 text-xs font-semibold text-danger">{saveError}</p> : null}
       <p role="status" className={addedElsewhere ? "mt-2 text-xs text-ui-secondary" : "sr-only"}>{addedElsewhere}</p>
-      {showSyntaxHint && titleFocused ? <p className="todo-composer-form__syntax-hint mt-2 text-[11px] leading-5 text-ui-muted">빠른 문법: 내일 · !high · @프로젝트 · +카테고리 · due:내일 · date:2026-08-20 · someday/waiting · 공백 이름은 @{"{"}프로젝트 이름{"}"} / +{"{"}카테고리 이름{"}"}</p> : null}
+      {showSyntaxHint && titleFocused ? (
+        <p className="todo-composer-form__syntax-hint mt-2 text-[11px] leading-5 text-ui-muted">
+          빠른 문법: 내일 · !high · @프로젝트 · +카테고리 · due:내일 · someday / waiting
+        </p>
+      ) : null}
       <div id={detailsId} hidden={!showDetails}>
         {showDetails ? <div className="flex flex-wrap items-center gap-2 border-t border-ui-divider py-2">
           <select className="field min-h-8 w-auto text-xs" aria-label="Todo 템플릿" value={templateId} disabled={saving} onChange={event => loadTemplate(event.target.value)} onFocus={() => void refreshTemplates()}><option value="">템플릿 불러오기</option>{templates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
@@ -443,7 +468,7 @@ export function TodoForm({
             projects={projects}
             showCategory={!lockCategory}
             compact={collapsible}
-            hideDueDate={todayCompact}
+            hideDueDate={false}
             onDateChange={setDate}
             onDueDateChange={setDueDate}
             onPriorityChange={setPriority}

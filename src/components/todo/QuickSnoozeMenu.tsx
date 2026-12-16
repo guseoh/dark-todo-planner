@@ -49,7 +49,7 @@ export function QuickSnoozeMenu({ todo, triggerLabel }: { todo: Todo; triggerLab
     }
   };
 
-  const itemClass = "w-full rounded-md px-3 py-2 text-left text-xs font-semibold text-ink-300 transition hover:bg-ink-800 hover:text-ink-100 disabled:cursor-not-allowed disabled:opacity-50";
+  const itemClass = "w-full rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-ui-secondary transition hover:bg-ui-hover hover:text-ui-text disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <div ref={rootRef} className="relative">
@@ -62,18 +62,18 @@ export function QuickSnoozeMenu({ todo, triggerLabel }: { todo: Todo; triggerLab
         aria-label={`“${todo.title}” 빠른 미루기`}
         title="빠른 미루기"
       >
-        <CalendarClock size={13} />
+        <CalendarClock size={14} />
         {triggerLabel}
       </button>
       {open ? (
-        <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-ink-700 bg-ink-900 p-1.5 shadow-2xl">
-          <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-600">빠른 미루기</p>
-          <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.tomorrow })}>내일 <span className="float-right font-normal text-ink-600">{dates.tomorrow.slice(5)}</span></button>
-          <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.inThreeDays })}>3일 뒤 <span className="float-right font-normal text-ink-600">{dates.inThreeDays.slice(5)}</span></button>
-          <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.nextMonday })}>다음 주 월요일 <span className="float-right font-normal text-ink-600">{dates.nextMonday.slice(5)}</span></button>
+        <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-ui-divider bg-ui-elevated p-1.5 shadow-xl">
+          <p className="px-2 py-1 text-[10px] font-semibold tracking-wide text-ui-muted">빠른 미루기</p>
+          <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.tomorrow })}>내일 <span className="float-right font-normal tabular-nums text-ui-muted">{dates.tomorrow.slice(5)}</span></button>
+          <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.inThreeDays })}>3일 뒤 <span className="float-right font-normal tabular-nums text-ui-muted">{dates.inThreeDays.slice(5)}</span></button>
+          <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.nextMonday })}>다음 주 월요일 <span className="float-right font-normal tabular-nums text-ui-muted">{dates.nextMonday.slice(5)}</span></button>
           <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "SOMEDAY" })}>언젠가로 보내기</button>
-          <div className="my-1 border-t border-ink-700/70" />
-          <label className="block px-2 py-1 text-[10px] font-semibold text-ink-500">날짜 선택</label>
+          <div className="my-1 border-t border-ui-divider" />
+          <label className="block px-2 py-1 text-[10px] font-medium text-ui-muted">날짜 선택</label>
           <div className="flex gap-1.5 px-1 pb-1">
             <input className="field min-h-8 py-1 text-xs" type="date" min={dates.tomorrow} value={customDate} onChange={(event) => setCustomDate(event.target.value)} />
             <button type="button" className="btn-secondary min-h-8 shrink-0 px-2 py-1 text-xs" disabled={!customDate || saving} onClick={() => void apply({ type: "DATE", date: customDate })}>

@@ -7,6 +7,7 @@ import { useTodoQuickActions } from "../todo/TodoQuickActionsContext";
 import type { Category } from "../../types/category";
 import type { TimeEntry, TimeEntryInput } from "../../types/timeTracking";
 import { Modal } from "../common/Modal";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 type Props = {
   /** Existing entry to edit, or undefined to add a manual one. */
@@ -33,6 +34,7 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
   const [end, setEnd] = useState(toLocalInput(entry?.endedAt ?? defaultEnd));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
@@ -114,7 +116,7 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
         <div className="flex flex-wrap items-center justify-between gap-2">
           {entry ? (
             <button type="button" className="btn-secondary text-danger" disabled={busy}
-              onClick={() => { if (window.confirm("이 측정 기록을 삭제할까요?")) void run(() => onDelete(entry.id)); }}>
+              onClick={() => setConfirmDeleteOpen(true)}>
               <Trash2 size={14} />삭제
             </button>
           ) : <span />}
@@ -124,6 +126,19 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
           </div>
         </div>
       </form>
+      <ConfirmDialog
+        open={confirmDeleteOpen && Boolean(entry)}
+        title="측정 기록을 삭제할까요?"
+        description="삭제된 시간 기록은 되돌릴 수 없습니다."
+        confirmLabel="삭제"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          if (entry) void run(() => onDelete(entry.id));
+        }}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </Modal>
   );
 }

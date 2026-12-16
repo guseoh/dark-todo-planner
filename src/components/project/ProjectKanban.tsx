@@ -141,8 +141,8 @@ function KanbanColumn({ status, label, count, visibleCount, wipLimit, onWipLimit
         </details>
       </div>
       {visibleCount !== count ? <p className="project-kanban-column__filtered">현재 필터에 표시된 작업 {visibleCount}개 / 전체 {count}개</p> : null}
-      {overLimit ? <p className="mb-2 border-l-2 border-warning/65 py-1 pl-2 text-[11px] font-medium text-warning" role="status">
-        WIP 한도 초과 · 작업을 먼저 마무리해 보세요.
+      {overLimit ? <p className="mb-2 rounded-md border border-warning/35 bg-warning/[0.08] px-2.5 py-1 text-[11px] font-medium text-warning" role="status">
+        WIP 한도 초과 · 진행 중인 작업을 먼저 마무리해 보세요.
       </p> : null}
       {collapsed ? <p className="border-t border-ink-700/35 px-2 py-5 text-center text-xs text-ink-500">
         완료 작업 {count}개 · 열을 펼쳐 확인하세요
@@ -231,8 +231,6 @@ const ProjectKanbanCard = memo(function ProjectKanbanCard({ project, todo, paren
 
 export function ProjectKanban({ project, todos, milestones, categories = [], projects = [], onAddTodo, onUpdateTodo, onToggleTodo, onDeleteTodo, onDetachTodo, onReorderTodos, wipLimits, onChangeWipLimits }: ProjectKanbanProps) {
   const today = todayKey();
-  const boardMenuRef = useRef<HTMLDetailsElement>(null);
-  useDismissibleDetails(boardMenuRef, project.id);
   const [addingTo, setAddingTo] = useState<TodoWorkflowStatus | null>(null);
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [sortPriority, setSortPriority] = useState(false);
@@ -384,29 +382,24 @@ export function ProjectKanban({ project, todos, milestones, categories = [], pro
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-col gap-3 border-b border-ui-divider pb-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:justify-end">
-          <label className="relative w-full sm:w-60">
-            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-500" />
-            <input className="field h-9 min-h-9 pl-8 py-1 text-xs" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="프로젝트 작업 검색" aria-label="프로젝트 작업 검색" />
+      <div className="flex flex-col gap-2.5 border-b border-ui-divider pb-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <label className="relative w-full sm:w-56">
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ui-muted" />
+            <input className="field h-8 min-h-8 pl-8 py-1 text-xs" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="프로젝트 작업 검색" aria-label="프로젝트 작업 검색" />
           </label>
-          <details ref={boardMenuRef} className="workspace-board-options">
-            <summary className="btn-secondary text-xs">보기 옵션</summary>
-            <div className="workspace-board-options__panel">
-          <select className="field h-9 min-h-9 w-auto text-xs" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} aria-label="우선순위 필터">
+          <select className="field h-8 min-h-8 w-auto text-xs" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} aria-label="우선순위 필터">
             <option value="ALL">모든 우선순위</option><option value="HIGH">높음</option><option value="MEDIUM">보통</option><option value="LOW">낮음</option>
           </select>
-          <button type="button" className="btn-secondary text-xs" aria-pressed={sortPriority} onClick={() => setSortPriority((value) => !value)}>우선순위 순</button>
-          <button type="button" className="btn-secondary text-xs" aria-pressed={groupByMilestone} onClick={() => setGroupByMilestone((value) => !value)}
-            title="각 열의 카드를 마일스톤별로 묶어 봅니다 (이 상태에서는 카드 순서 변경이 꺼집니다)">마일스톤별 묶기</button>
-          <button type="button" className="btn-secondary text-xs" aria-pressed={compact} onClick={toggleCompact}
-            title="카드를 한 줄로 줄여 더 많이 봅니다">{compact ? "자세히 보기" : "간단히 보기"}</button>
-            </div>
-          </details>
-          <span className="shrink-0 text-xs text-ui-muted" aria-live="polite">{visibleTodos.length}개</span>
+          <button type="button" className={`btn-secondary min-h-8 h-8 text-xs ${sortPriority ? "border-accent-500/50 bg-accent-500/12 text-ui-focus" : ""}`} aria-pressed={sortPriority} onClick={() => setSortPriority((value) => !value)}>우선순위 순</button>
+          <button type="button" className={`btn-secondary min-h-8 h-8 text-xs ${groupByMilestone ? "border-accent-500/50 bg-accent-500/12 text-ui-focus" : ""}`} aria-pressed={groupByMilestone} onClick={() => setGroupByMilestone((value) => !value)}
+            title="각 열의 카드를 마일스톤별로 묶어 봅니다 (이 상태에서는 카드 순서 변경이 꺼집니다)">마일스톤별</button>
+          <button type="button" className="btn-secondary min-h-8 h-8 text-xs" aria-pressed={compact} onClick={toggleCompact}
+            title="카드를 한 줄로 줄여 더 많이 봅니다">{compact ? "자세히" : "간단히"}</button>
+          <span className="shrink-0 text-xs tabular-nums text-ui-muted" aria-live="polite">{visibleTodos.length}개</span>
         </div>
-        {!project.archived ? <button type="button" className="btn-primary shrink-0" onClick={() => setShowAdd((value) => !value)}>
-          <Plus size={16} />{showAdd ? "추가 닫기" : "할 일 추가"}
+        {!project.archived ? <button type="button" className="btn-primary min-h-8 h-8 shrink-0 text-xs" onClick={() => setShowAdd((value) => !value)}>
+          <Plus size={15} />{showAdd ? "추가 닫기" : "할 일 추가"}
         </button> : null}
       </div>
       {showAdd && !project.archived ? <TodoForm compact autoFocus submitLabel="추가" defaultProjectId={project.id}

@@ -1,6 +1,7 @@
 import { IconPicker } from "../components/common/IconPicker";
 import { IconRenderer } from "../components/common/IconRenderer";
 import { Modal } from "../components/common/Modal";
+import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { entityColors, getEntityColor } from "../lib/entityColor";
 import { workflowStatusLabels } from "../lib/todoLabels";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -135,6 +136,8 @@ export function ProjectPage({
   const [resourceUrl, setResourceUrl] = useState("");
   const [resourceError, setResourceError] = useState("");
   const [deletingProject, setDeletingProject] = useState(false);
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState(false);
+  const [pendingDeleteMilestoneId, setPendingDeleteMilestoneId] = useState<string | null>(null);
   const [projectDialog, setProjectDialog] = useState<"milestones" | "decisions" | "resources" | "memos" | null>(null);
 
   useEffect(() => {
@@ -183,15 +186,13 @@ export function ProjectPage({
 
   const deleteSelectedProject = async () => {
     if (!selected || deletingProject) return;
-    const confirmed = window.confirm(
-      `"${selected.name}" 프로젝트를 삭제할까요?\n\n연결된 Todo는 유지되지만 프로젝트 연결이 해제됩니다. 마일스톤과 의사결정 기록은 함께 삭제되며 되돌릴 수 없습니다.`,
-    );
-    if (!confirmed) return;
-
     setDeletingProject(true);
     try {
       const deleted = await Promise.resolve(onDeleteProject(selected.id));
-      if (deleted) closeTab(selected.id);
+      if (deleted) {
+        setConfirmDeleteProject(false);
+        closeTab(selected.id);
+      }
     } finally {
       setDeletingProject(false);
     }
@@ -372,7 +373,7 @@ export function ProjectPage({
                         <Archive size={15} />보관
                       </button>
                     )}
-                    <button type="button" className="project-actions-menu__danger" onClick={() => void deleteSelectedProject()} disabled={deletingProject}>
+                    <button type="button" className="project-actions-menu__danger" onClick={() => setConfirmDeleteProject(true)} disabled={deletingProject}>
                       <Trash2 size={15} />{deletingProject ? "삭제 중" : "삭제"}
                     </button>
                   </div>
@@ -490,7 +491,7 @@ export function ProjectPage({
                         </div>
                       </div>
                       <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0" onClick={() => setMilestoneEdit({ id: milestone.id, title: milestone.title, targetDate: milestone.targetDate || "" })} aria-label="마일스톤 수정"><Pencil size={14} /></button>
-                      <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0 rounded-md hover:text-danger" onClick={() => window.confirm("마일스톤을 삭제할까요? 연결된 Todo의 마일스톤 지정은 해제됩니다.") && void onDeleteMilestone(milestone.id)} aria-label="마일스톤 삭제"><Trash2 size={14} /></button>
+                      <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0 rounded-md hover:text-danger" onClick={() => setPendingDeleteMilestoneId(milestone.id)} aria-label="마일스톤 삭제"><Trash2 size={14} /></button>
                     </div>
 
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-800">
@@ -546,15 +547,32 @@ export function ProjectPage({
         </div>
       ) : visibleProjects.length ? (
         <div className="workspace-document-list" aria-label="프로젝트 전체 목록">
-          {visibleProjects.map((project) => (
-            <button key={project.id} type="button" className="workspace-document-row" onClick={() => setSelectedId(project.id)}>
-              <span className="workspace-document-row__name">
-                <IconRenderer icon={project.icon} color={getEntityColor(project, projects)} name={project.name} className={project.icon ? "h-5 w-5 border-0 bg-transparent" : "h-2 w-2"} />
-                {project.name}
-              </span>
-              <span className="text-xs text-ui-muted">{projectStatusLabel[project.status]}</span>
-            </button>
-          ))}
+          {visibleProjects.map((project) => {
+            const items = todos.filter((todo) => todo.projectId === project.id && !todo.archived);
+            const completed = items.filter((todo) => todo.completed).length;
+            const rate = items.length ? Math.round((completed / items.length) * 100) : 0;
+            const defaultCategory = categories.find((cat) => cat.id === project.defaultCategoryId)?.name;
+            return (
+              <button key={project.id} type="button" className="workspace-document-row" onClick={() => setSelectedId(project.id)}>
+                <span className="workspace-document-row__name min-w-0 flex-1">
+                  <IconRenderer icon={project.icon} color={getEntityColor(project, projects)} name={project.name} className={project.icon ? "h-5 w-5 border-0 bg-transparent" : "h-2.5 w-2.5"} />
+                  <span className="truncate font-medium text-ui-text">{project.name}</span>
+                  {defaultCategory ? <span className="hidden text-xs text-ui-muted sm:inline">· {defaultCategory}</span> : null}
+                </span>
+                <span className="flex shrink-0 items-center gap-3 text-xs tabular-nums text-ui-muted">
+                  {items.length > 0 ? (
+                    <span className="hidden items-center gap-2 sm:inline-flex">
+                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-ui-inset">
+                        <span className="block h-full rounded-full bg-accent-500" style={{ width: `${rate}%` }} />
+                      </span>
+                      <span>{completed}/{items.length}</span>
+                    </span>
+                  ) : <span>작업 없음</span>}
+                  <span className="min-w-[3.5rem] text-right font-medium text-ui-secondary">{projectStatusLabel[project.status]}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="app-card flex min-h-56 items-center justify-center p-6 text-center">
@@ -566,6 +584,31 @@ export function ProjectPage({
       )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteProject && Boolean(selected)}
+        title="프로젝트 삭제"
+        description={selected ? `"${selected.name}" 프로젝트를 삭제할까요? 연결된 Todo는 유지되지만 프로젝트 연결이 해제되며, 마일스톤과 의사결정 기록은 함께 삭제됩니다.` : ""}
+        confirmLabel="프로젝트 삭제"
+        tone="danger"
+        busy={deletingProject}
+        onConfirm={deleteSelectedProject}
+        onCancel={() => { if (!deletingProject) setConfirmDeleteProject(false); }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteMilestoneId)}
+        title="마일스톤 삭제"
+        description="마일스톤을 삭제할까요? 연결된 Todo의 마일스톤 지정만 해제되며 할 일은 유지됩니다."
+        confirmLabel="마일스톤 삭제"
+        tone="danger"
+        onConfirm={async () => {
+          const targetId = pendingDeleteMilestoneId;
+          setPendingDeleteMilestoneId(null);
+          if (targetId) await onDeleteMilestone(targetId);
+        }}
+        onCancel={() => setPendingDeleteMilestoneId(null)}
+      />
     </div>
   );
 }

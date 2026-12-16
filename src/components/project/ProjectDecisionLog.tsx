@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { GitBranch, Plus, Trash2 } from "lucide-react";
 import { todayKey } from "../../lib/date";
 import type { ProjectDecision, ProjectDecisionInput } from "../../types/project";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 type ProjectDecisionLogProps = {
   projectId: string;
@@ -16,6 +17,7 @@ export function ProjectDecisionLog({ projectId, archived, decisions, onAdd, onDe
   const [decision, setDecision] = useState("");
   const [rationale, setRationale] = useState("");
   const [decidedAt, setDecidedAt] = useState(todayKey());
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<ProjectDecision | null>(null);
 
   useEffect(() => {
     setTitle("");
@@ -72,13 +74,26 @@ export function ProjectDecisionLog({ projectId, archived, decisions, onAdd, onDe
                 <p className="mt-2 text-sm text-ink-200">{item.decision}</p>
                 {item.rationale ? <p className="mt-2 text-xs text-ink-500">근거: {item.rationale}</p> : null}
               </div>
-              <button type="button" className="icon-btn h-9 w-9 rounded-md hover:text-danger" onClick={() => window.confirm("이 의사결정 기록을 삭제할까요?") && void onDelete(item.id)} aria-label="의사결정 기록 삭제">
+              <button type="button" className="icon-btn h-9 w-9 rounded-md hover:text-danger" onClick={() => setConfirmDeleteItem(item)} aria-label="의사결정 기록 삭제">
                 <Trash2 size={14} />
               </button>
             </div>
           </article>
         )) : <p className="py-4 text-center text-sm text-ink-500">아직 남긴 의사결정 기록이 없습니다.</p>}
       </div>
+      <ConfirmDialog
+        open={Boolean(confirmDeleteItem)}
+        title="의사결정 기록을 삭제할까요?"
+        description={confirmDeleteItem ? `“${confirmDeleteItem.title}” 기록이 삭제됩니다.` : ""}
+        confirmLabel="삭제"
+        tone="danger"
+        onConfirm={() => {
+          const target = confirmDeleteItem;
+          setConfirmDeleteItem(null);
+          if (target) void onDelete(target.id);
+        }}
+        onCancel={() => setConfirmDeleteItem(null)}
+      />
     </section>
   );
 }

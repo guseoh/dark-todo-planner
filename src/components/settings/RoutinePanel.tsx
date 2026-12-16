@@ -6,6 +6,7 @@ import { parseDateKey, todayKey, toDateKey } from "../../lib/date";
 import type { Category } from "../../types/category";
 import type { Project } from "../../types/project";
 import { Modal } from "../common/Modal";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 type RoutineItem = {
   id?: string;
@@ -54,6 +55,7 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
   const [runTarget, setRunTarget] = useState<Routine | null>(null);
   const [targetDate, setTargetDate] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmDeleteRoutine, setConfirmDeleteRoutine] = useState<Routine | null>(null);
 
   const activeProjects = useMemo(() => projects.filter((project) => !project.archived), [projects]);
   const today = todayKey();
@@ -108,7 +110,7 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
   };
 
   const remove = async (routine: Routine) => {
-    if (!window.confirm(`“${routine.name}” 루틴을 삭제할까요? 이미 생성한 Todo는 유지됩니다.`)) return;
+    setConfirmDeleteRoutine(null);
     setMessage("");
     try { await api(`/api/routines/${routine.id}`, { method: "DELETE" }); setRoutines((current) => current.filter((entry) => entry.id !== routine.id)); }
     catch (error) { setMessage(messageOf(error)); }
@@ -163,7 +165,7 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
                   {runningId === routine.id ? "생성 중..." : "루틴 실행"}
                 </button>
                 <button type="button" className="btn-secondary min-h-9 px-3 py-1.5 text-xs" onClick={() => openEdit(routine)}><Pencil size={14} />수정</button>
-                <button type="button" className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-500 hover:bg-danger/10 hover:text-danger" onClick={() => void remove(routine)}><Trash2 size={14} />삭제</button>
+                <button type="button" className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-500 hover:bg-danger/10 hover:text-danger" onClick={() => setConfirmDeleteRoutine(routine)}><Trash2 size={14} />삭제</button>
               </div>
             </article>
           );
@@ -209,6 +211,15 @@ export function RoutinePanel({ categories, projects, onTodosCreated }: { categor
           <button type="submit" className="btn-primary" disabled={!targetDate || Boolean(runningId)}>할 일 생성</button>
         </form>
       </Modal> : null}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteRoutine)}
+        title="루틴을 삭제할까요?"
+        description={confirmDeleteRoutine ? `“${confirmDeleteRoutine.name}” 루틴을 삭제합니다. 이미 생성한 할 일은 그대로 유지됩니다.` : ""}
+        confirmLabel="삭제"
+        tone="danger"
+        onConfirm={() => { if (confirmDeleteRoutine) void remove(confirmDeleteRoutine); }}
+        onCancel={() => setConfirmDeleteRoutine(null)}
+      />
     </section>
   );
 }

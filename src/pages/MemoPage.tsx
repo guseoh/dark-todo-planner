@@ -285,17 +285,17 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
       <div className="flex min-w-0 items-center gap-2.5">
         <IconPicker compact value={memoIcon} onChange={setMemoIcon} color={memoDisplayColor(color)} name={title || "메모"} triggerLabel={memoIcon ? "메모 아이콘 변경" : "메모 아이콘 추가"} />
         <label className="memo-document-title-label flex-1"><span className="sr-only">제목</span><input className="memo-document-title-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="메모 제목" autoFocus={!initial} /></label>
-        <span className="shrink-0 text-xs text-ui-muted" role="status">{isSubmitting ? "저장 중…" : error ? "저장 오류" : isDirty ? "저장 대기" : "저장됨"}</span>
+        <span className="shrink-0 text-xs tabular-nums text-ui-muted" role="status">{isSubmitting ? "저장 중…" : error ? "저장 오류" : isDirty ? "저장 대기" : "저장됨"}</span>
         <details className="relative shrink-0">
           <summary className="ui-icon-button list-none" aria-label="문서 작업"><Ellipsis size={17} /></summary>
-          <div className="absolute right-0 top-full z-20 grid min-w-44 gap-1 rounded border border-ui-divider bg-ui-elevated p-2 shadow-xl">
+          <div className="absolute right-0 top-full z-20 grid min-w-44 gap-1 rounded-lg border border-ui-divider bg-ui-elevated p-1.5 shadow-xl">
             <button className="btn-secondary text-xs" type="button" disabled={convertingTodo || !content.trim()} onClick={() => void createTodo()}>할 일로 만들기</button>
             {initial && checklistTitles.length ? <button className="btn-secondary text-xs" type="button" disabled={isDirty} onClick={() => onChecklist?.(initial, checklistTitles)}>체크리스트 {checklistTitles.length}개를 할 일로</button> : null}
             <button className="btn-secondary text-xs" type="button" onClick={() => {
               void navigator.clipboard.writeText(content).then(() => setDocumentNotice("Markdown을 복사했습니다."), () => setDocumentNotice("Markdown을 복사하지 못했습니다."));
             }}>Markdown 복사</button>
             <button className="btn-secondary text-xs" type="button" onClick={() => (showSource ? rawEditorRef : richEditorRef).current?.action("hr")}>구분선 삽입</button>
-            <button className="btn-secondary text-xs" type="button" aria-pressed={width === "wide"} onClick={toggleWidth}>전체 폭 전환</button>
+            <button className="btn-secondary text-xs" type="button" aria-pressed={width === "wide"} onClick={toggleWidth}>{width === "wide" ? "가독 폭" : "전체 폭"}</button>
             {initial && onDeleteMemo ? <button className="btn-secondary text-xs text-danger" type="button" disabled={isSubmitting} onClick={() => onDeleteMemo(initial.id)}>삭제</button> : null}
           </div>
         </details>
@@ -316,11 +316,10 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
           ) : null}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <label className="flex min-h-8 cursor-pointer items-center gap-1.5 rounded px-2 text-xs font-medium text-ink-300 hover:bg-ui-hover">
+          <label className="flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ui-secondary hover:bg-ui-hover hover:text-ui-text">
             <input type="checkbox" checked={pinned} disabled={isSubmitting} onChange={(event) => setPinned(event.target.checked)} className="h-3.5 w-3.5 accent-accent-500" />
             고정
           </label>
-          <button type="button" className="memo-rich-toolbar__source" onClick={toggleWidth} aria-pressed={width === "wide"}>전체 폭</button>
           {showSource ? <button type="button" className="memo-rich-toolbar__source" onClick={() => setSourcePreview((value) => !value)}
             aria-label={sourcePreview ? "Markdown 원본 편집" : "Markdown 서식 미리보기"}>{sourcePreview ? "원본 편집" : "서식 미리보기"}</button> : null}
           {!requiresSource ? <button type="button" className="memo-rich-toolbar__source" aria-pressed={showSource}

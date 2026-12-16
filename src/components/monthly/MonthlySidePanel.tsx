@@ -111,7 +111,7 @@ export function MonthlySidePanel({
         <div className="mb-3 flex items-start justify-between gap-2 border-b border-ui-divider pb-3">
           <div className="min-w-0">
             <h3 className="truncate text-base font-semibold text-ink-100">{formatKoreanDate(selectedDate)}</h3>
-            <p className="mt-1 truncate text-xs text-ink-400">
+            <p className="mt-1 truncate text-xs tabular-nums text-ink-400">
               {selectedTodos.length}개 작업 · {completedCount}개 완료{monthEndLabel ? ` · ${monthEndLabel}` : ""}
             </p>
           </div>
@@ -124,7 +124,7 @@ export function MonthlySidePanel({
               <h4 className="text-xs font-semibold text-ink-300">마감·프로젝트 일정</h4>
               <ul className="space-y-1.5">
                 {relatedEvents.map((event) => (
-                  <li key={event.id} className={`border-b border-ink-700/35 px-1 py-2 ${event.completed ? "opacity-60" : ""}`}>
+                  <li key={event.id} className={`border-b border-ui-divider px-1 py-2 ${event.completed ? "opacity-60" : ""}`}>
                     <span className="block text-[11px] font-semibold text-ink-400">{eventLabel[event.kind]}</span>
                     <span className={`block break-words text-xs text-ink-200 ${event.completed ? "line-through" : ""}`}>{event.title}</span>
                     {event.projectName && event.kind === "milestone" ? <span className="mt-0.5 block text-[11px] text-ink-500">{event.projectName}</span> : null}
@@ -136,7 +136,7 @@ export function MonthlySidePanel({
           <section aria-label="선택한 날짜 실행 Todo" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-semibold text-ink-200">할 일</h4>
-              <button type="button" className="inline-flex min-h-8 items-center gap-1 border border-ui-divider px-2 text-xs text-ui-secondary hover:border-ui-control-border hover:text-ui-text" onClick={onStartQuickAdd}>
+              <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-ui-divider px-2.5 text-xs text-ui-secondary hover:border-ui-control-border hover:bg-ui-hover hover:text-ui-text" onClick={onStartQuickAdd}>
                 <Plus size={14} aria-hidden="true" /> 추가
               </button>
             </div>

@@ -5,6 +5,7 @@ import { BellRing, Check, Moon, Monitor, RefreshCw, Save, Sun } from "lucide-rea
 import { readThemePreference, setThemePreference, type ThemePreference } from "../lib/theme";
 import { StatCard } from "../components/common/StatCard";
 import { PageHeader } from "../components/common/PageHeader";
+import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { SelectField } from "../components/ui/SelectField";
 import { CalendarExportCard } from "../components/settings/CalendarExportCard";
 import { CalendarFeedCard } from "../components/settings/CalendarFeedCard";
@@ -73,6 +74,7 @@ export function SettingsPage({
   const [reportPreview, setReportPreview] = useState<ReportPreview | null>(null);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportMessage, setReportMessage] = useState("");
+  const [confirmTestReport, setConfirmTestReport] = useState(false);
   const tabs = ["overview", "automation", "data"] as const;
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -110,10 +112,9 @@ export function SettingsPage({
     catch (error) { setReportMessage(error instanceof Error ? error.message : "미리보기를 불러오지 못했습니다."); }
     finally { setReportBusy(false); }
   };
-  const testReport = async () => {
+  const sendTestReport = async () => {
     if (reportBusy || hasUnsavedChanges || !reportPreview?.configured) return;
-    if (!window.confirm("현재 리포트의 작업 제목과 시간 기록을 등록된 Discord 채널에 테스트로 발송할까요? 하루 한 번만 발송됩니다.")) return;
-    setReportBusy(true); setReportMessage("");
+    setReportBusy(true); setReportMessage(""); setConfirmTestReport(false);
     try {
       const result = await api<{ status: string }>("/api/discord-report/test", { method: "POST" });
       setReportMessage(result.status === "delivery-unknown" ? "Discord 수신 여부를 확인할 수 없습니다. 채널을 확인해 주세요. 중복 방지를 위해 오늘은 재발송하지 않습니다." : result.status === "sent-unconfirmed" ? "Discord는 발송을 수락했지만 이력 저장을 확인하지 못했습니다. 중복 방지를 위해 재발송하지 않습니다." : "테스트 발송을 완료했습니다.");
@@ -154,7 +155,7 @@ export function SettingsPage({
           </button>
         ))}
       </nav>
-      {message ? <p className="border-l-2 border-ink-500 py-1 pl-3 text-sm text-ink-200" role="status" aria-live="polite">{message}</p> : null}
+      {message ? <p className="rounded-lg border border-ui-divider bg-ui-surface px-3 py-2 text-xs font-medium text-ui-secondary" role="status" aria-live="polite">{message}</p> : null}
 
       {section === "overview" ? (
       <div id="settings-panel-overview" role="tabpanel" aria-labelledby="settings-tab-overview" tabIndex={0} className="space-y-4">
@@ -178,14 +179,14 @@ export function SettingsPage({
         <div className="flex flex-col gap-3 border-b border-ink-700 pb-4 sm:flex-row sm:items-start sm:justify-between">
           <div><h3 id="operation-info-title" className="text-base font-bold text-ink-100">운영 정보</h3><p className="mt-1 text-xs text-ink-400">개인 플래너의 고정 운영 기준입니다.</p></div>
           <div className={`inline-flex min-h-9 items-center gap-2 self-start text-xs font-medium ${connected ? "text-ink-300" : "text-danger"}`} role="status">
-            <span className={`h-2 w-2 rounded-full ${connected ? "bg-success" : "bg-danger"}`} aria-hidden="true" />{import.meta.env.VITE_TERN_QA === "1" ? "운영 API 차단 · 예시 데이터" : connected ? "Cloudflare D1 연결됨" : "Cloudflare D1 연결 확인 필요"}
+            <span className={`h-2 w-2 rounded-full ${connected ? "bg-success" : "bg-danger"}`} aria-hidden="true" />{import.meta.env.VITE_TERN_QA === "1" ? "운영 API 차단 · 예시 데이터" : connected ? "클라우드 동기화 연결됨" : "클라우드 동기화 확인 필요"}
           </div>
         </div>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">사용 모드</dt><dd className="mt-1 text-sm font-bold text-ink-100">단일 사용자</dd></div>
-          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">저장소</dt><dd className="mt-1 text-sm font-bold text-ink-100">{import.meta.env.VITE_TERN_QA === "1" ? "QA 메모리 데이터" : "Cloudflare D1"}</dd></div>
+          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">사용 모드</dt><dd className="mt-1 text-sm font-bold text-ink-100">개인 전용</dd></div>
+          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">저장소</dt><dd className="mt-1 text-sm font-bold text-ink-100">{import.meta.env.VITE_TERN_QA === "1" ? "QA 메모리 데이터" : "클라우드 동기화"}</dd></div>
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">하루 시작 시각</dt><dd className="mt-1 text-sm font-bold text-ink-100">오전 3시</dd></div>
-          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">Discord Todo 알림</dt><dd className="mt-1 text-sm font-bold text-ink-100">매일 {formatReportTime(plannerSettings.reminderSendMinute ?? 1260)} 일일 리포트</dd><p className="mt-1 text-xs text-ink-400">개별 Todo 예약 알림은 별도로 동작합니다.</p></div>
+          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">Discord Todo 알림</dt><dd className="mt-1 text-sm font-bold tabular-nums text-ink-100">매일 {formatReportTime(plannerSettings.reminderSendMinute ?? 1260)} 일일 리포트</dd><p className="mt-1 text-xs text-ink-400">개별 Todo 예약 알림은 별도로 동작합니다.</p></div>
         </dl>
       </section>
 
@@ -241,13 +242,13 @@ export function SettingsPage({
         <div className="mt-4 border-t border-ui-divider pt-3 space-y-3">
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary" disabled={reportBusy || saving || hasUnsavedChanges || !connected} onClick={() => void previewReport()}>리포트 미리보기</button>
-            <button type="button" className="btn-secondary" disabled={reportBusy || saving || hasUnsavedChanges || !connected || !reportPreview?.configured} onClick={() => void testReport()}>테스트 발송</button>
+            <button type="button" className="btn-secondary" disabled={reportBusy || saving || hasUnsavedChanges || !connected || !reportPreview?.configured} onClick={() => setConfirmTestReport(true)}>테스트 발송</button>
           </div>
           <p className="text-xs text-ui-muted">저장된 설정과 현재 데이터를 사용합니다. 테스트는 하루 한 번이며 정기 발송 기록과 분리됩니다.</p>
           {reportMessage ? <p role="status" className="text-sm text-ui-secondary">{reportMessage}</p> : null}
           {reportPreview && !hasUnsavedChanges ? <div className="space-y-2">
-            <p className="text-xs text-ui-secondary">{reportPreview.configured ? "Webhook 등록됨" : "Webhook 미등록"} · {!reportPreview.enabled ? "정기 알림 꺼짐" : reportPreview.wouldSend ? "현재 발송 조건 충족" : "현재 발송 조건 미충족"}</p>
-            {reportPreview.payload.embeds.map((embed, index) => <article key={index} aria-label="Discord 리포트 미리보기" className="border-l-4 border-ui-divider bg-ui-surface p-3" style={{ borderLeftColor: "#" + embed.color.toString(16).padStart(6, "0") }}>
+            <p className="text-xs text-ui-secondary">{reportPreview.configured ? "Discord 채널 연결됨" : "Discord 채널 미연결"} · {!reportPreview.enabled ? "정기 알림 꺼짐" : reportPreview.wouldSend ? "현재 발송 조건 충족" : "현재 발송 조건 미충족"}</p>
+            {reportPreview.payload.embeds.map((embed, index) => <article key={index} aria-label="Discord 리포트 미리보기" className="rounded-lg border border-ui-divider bg-ui-surface p-3.5">
               <h4 className="font-semibold text-ui-text">{embed.title}</h4><p className="mt-1 text-xs text-ui-muted">{embed.description}</p>
               <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{embed.fields.map(field => <div key={field.name} className={field.inline ? "min-w-0" : "sm:col-span-2 min-w-0"}><dt className="text-xs font-semibold text-ui-secondary">{field.name}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-ui-text">{field.value}</dd></div>)}</dl>
               <p className="mt-3 text-xs text-ui-muted">{embed.footer.text}</p>
@@ -278,6 +279,17 @@ export function SettingsPage({
       </section>
       </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmTestReport}
+        title="Discord 테스트 리포트 발송"
+        description="현재 리포트의 작업 제목과 시간 기록을 등록된 Discord 채널에 테스트로 발송할까요? 테스트 발송은 하루 한 번만 가능합니다."
+        confirmLabel="테스트 발송"
+        tone="primary"
+        busy={reportBusy}
+        onConfirm={sendTestReport}
+        onCancel={() => { if (!reportBusy) setConfirmTestReport(false); }}
+      />
     </div>
   );
 }

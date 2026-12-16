@@ -1,6 +1,6 @@
 import { TodoForm } from "../components/todo/TodoForm";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, CalendarDays, Flag, FolderKanban, ListChecks, Settings2, Trash2, X } from "lucide-react";
+import { Activity, CalendarDays, Flag, FolderKanban, ListChecks, Trash2, X } from "lucide-react";
 import { defaultFilters } from "../hooks/useTodos";
 import { todayKey } from "../lib/date";
 import { groupSelectionState, invertSelection, selectionGroups, toggleGroupSelection } from "../lib/selection";
@@ -10,6 +10,7 @@ import type { Project } from "../types/project";
 import type { Todo, TodoBulkAction, TodoFilters, TodoInput, TodoPriority, TodoWorkflowStatus } from "../types/todo";
 import { TodoFilter } from "../components/todo/TodoFilter";
 import { PageHeader } from "../components/common/PageHeader";
+import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { GroupedTodoList } from "../components/todo/GroupedTodoList";
 import { SelectField } from "../components/ui/SelectField";
 
@@ -124,15 +125,23 @@ export function AllTodosPage({
     setActionMessage(`${ids.length}개 Todo의 ${label} 변경을 반영했습니다.`);
   };
 
-  const deleteIds = async (rawIds: string[], label: string) => {
+  const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null);
+
+  const requestDeleteIds = (rawIds: string[], label: string) => {
     const ids = Array.from(new Set(rawIds.map((id) => id.trim()).filter(Boolean)));
     if (!ids.length) return;
-    if (!window.confirm(`${label} ${ids.length}개를 휴지통으로 이동할까요? 휴지통에서 복원할 수 있습니다.`)) return;
+    setPendingDelete({ ids, label });
+  };
+
+  const confirmDeleteIds = async () => {
+    if (!pendingDelete) return;
+    const { ids } = pendingDelete;
     setDeleting(true);
     setActionError("");
     setActionMessage("");
     const deleted = await onDeleteMany(ids);
     setDeleting(false);
+    setPendingDelete(null);
     if (!deleted) {
       setActionError("Todo를 휴지통으로 이동하지 못했습니다. 잠시 후 다시 시도해주세요.");
       return;
@@ -174,23 +183,25 @@ export function AllTodosPage({
       </div>
 
       {selectionMode ? (
-        <section className="app-card py-3 sm:py-4" aria-label="Todo 선택 작업 도구">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="relative pl-3">
-              <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 rounded-full bg-accent-500" />
-              <p className="text-sm font-bold text-ink-100">{selectedIds.size}개 선택됨</p>
-              <p className="mt-0.5 text-[11px] text-ink-500">선택 범위는 현재 검색 결과입니다.</p>
+        <section className="all-todos-bulk-bar flex-col items-stretch" aria-label="Todo 선택 작업 도구">
+          <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex items-center gap-2.5">
+              <p className="text-sm font-semibold tabular-nums text-ui-text">{selectedIds.size}개 선택됨</p>
+              <span className="text-xs text-ui-muted">현재 검색 결과에서 선택</span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" className="btn-secondary px-2.5 text-xs" onClick={() => selectTodos(filteredTodos)} disabled={!filteredTodos.length || deleting || updating}>현재 결과 {filteredTodos.length}개 선택</button>
-              <button type="button" className="btn-secondary px-2.5 text-xs" onClick={invertShown} disabled={!filteredTodos.length || deleting || updating}>선택 반전</button>
-              <button type="button" className="btn-secondary px-2.5 text-xs" onClick={() => setSelectedIds(new Set())} disabled={!selectedIds.size || deleting || updating}>선택 해제</button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" className="btn-secondary px-2.5 text-xs" onClick={() => selectTodos(filteredTodos)} disabled={!filteredTodos.length || deleting || updating}>결과 {filteredTodos.length}개 전체 선택</button>
+              <button type="button" className="btn-secondary px-2.5 text-xs" onClick={invertShown} disabled={!filteredTodos.length || deleting || updating}>반전</button>
+              <button type="button" className="btn-secondary px-2.5 text-xs" onClick={() => setSelectedIds(new Set())} disabled={!selectedIds.size || deleting || updating}>해제</button>
+              <button type="button" className="btn-danger px-2.5 text-xs" onClick={() => requestDeleteIds([...selectedIds], "선택한 Todo")} disabled={!selectedIds.size || deleting || updating}>
+                <Trash2 size={14} />{deleting ? "이동 중..." : `선택 ${selectedIds.size}개 삭제`}
+              </button>
             </div>
           </div>
 
           {groups.length > 1 ? (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink-700/55 pt-3" role="group" aria-label="그룹별 선택">
-              <span className="mr-1 text-xs text-ink-500">그룹별 선택·제외</span>
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-ui-divider pt-2.5" role="group" aria-label="그룹별 선택">
+              <span className="mr-1 text-xs text-ui-muted">그룹별 선택</span>
               {groups.map((group) => {
                 const name = group.categoryId ? categories.find(({ id }) => id === group.categoryId)?.name ?? "카테고리" : "미분류";
                 return (
@@ -205,53 +216,37 @@ export function AllTodosPage({
             </div>
           ) : null}
 
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-ink-700/55 pt-3">
-            <button type="button" className="btn-danger" onClick={() => void deleteIds([...selectedIds], "선택한 Todo")} disabled={!selectedIds.size || deleting || updating}>
-              <Trash2 size={15} />{deleting ? "이동 중..." : `선택 ${selectedIds.size}개 삭제`}
+          <div className="grid gap-2.5 border-t border-ui-divider pt-2.5 md:grid-cols-2 2xl:grid-cols-4">
+            <label className="space-y-1 text-xs font-medium text-ui-muted">
+              <span className="inline-flex items-center gap-1.5"><FolderKanban size={12} />프로젝트</span>
+              <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={projectValue} onChange={(event) => setProjectValue(event.target.value)}><option value="">프로젝트 없음</option>{projects.filter((project) => !project.archived).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</SelectField><button type="button" className="btn-secondary shrink-0 px-2.5 text-xs" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PROJECT", value: projectValue || null }, "프로젝트")}>적용</button></div>
+            </label>
+            <label className="space-y-1 text-xs font-medium text-ui-muted">
+              <span className="inline-flex items-center gap-1.5"><CalendarDays size={12} />실행일</span>
+              <div className="flex gap-1.5"><input className="field text-xs" type="date" value={dateValue} onChange={(event) => setDateValue(event.target.value)} /><button type="button" className="btn-secondary shrink-0 px-2.5 text-xs" disabled={!selectedIds.size || !dateValue || updating || deleting} onClick={() => void applyBulkAction({ type: "DATE", value: dateValue }, "실행일")}>적용</button></div>
+            </label>
+            <label className="space-y-1 text-xs font-medium text-ui-muted">
+              <span className="inline-flex items-center gap-1.5"><Activity size={12} />작업 상태</span>
+              <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={workflowValue} onChange={(event) => setWorkflowValue(event.target.value as TodoWorkflowStatus)}>{(["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const).map((status) => <option key={status} value={status}>{workflowStatusLabels[status]}</option>)}</SelectField><button type="button" className="btn-secondary shrink-0 px-2.5 text-xs" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "WORKFLOW_STATUS", value: workflowValue }, "작업 상태")}>적용</button></div>
+            </label>
+            <label className="space-y-1 text-xs font-medium text-ui-muted">
+              <span className="inline-flex items-center gap-1.5"><Flag size={12} />우선순위</span>
+              <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={priorityValue} onChange={(event) => setPriorityValue(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></SelectField><button type="button" className="btn-secondary shrink-0 px-2.5 text-xs" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PRIORITY", value: priorityValue }, "우선순위")}>적용</button></div>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ui-divider pt-2 text-xs">
+            <span className="mr-auto text-ui-muted">일괄 휴지통 이동 (휴지통에서 복원 가능)</span>
+            <button type="button" className="btn-secondary px-2.5 text-xs hover:border-danger/60 hover:text-danger" onClick={() => requestDeleteIds(filteredTodos.map((todo) => todo.id), "현재 결과 Todo")} disabled={!filteredTodos.length || deleting || updating}>
+              현재 결과 {filteredTodos.length}개 삭제
+            </button>
+            <button type="button" className="btn-secondary px-2.5 text-xs hover:border-danger/60 hover:text-danger" onClick={() => requestDeleteIds(allTodos.map((todo) => todo.id), "전체 할 일")} disabled={!allTodos.length || deleting || updating}>
+              전체 {allTodos.length}개 삭제
             </button>
           </div>
 
-          <details className="mt-3 border-l-2 border-danger/50 bg-transparent">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-danger hover:bg-danger/[0.06]">
-              <Trash2 size={14} />위험 작업 · 여러 Todo를 휴지통으로 이동
-            </summary>
-            <div className="flex flex-wrap items-center gap-2 border-t border-danger/20 px-3 py-3">
-              <p className="mr-auto text-xs text-ink-400">휴지통에서 복원할 수 있습니다. 실행 전에 대상 개수를 확인하세요.</p>
-              <button type="button" className="btn-secondary hover:border-danger/60 hover:text-danger" onClick={() => void deleteIds(filteredTodos.map((todo) => todo.id), "현재 결과 Todo")} disabled={!filteredTodos.length || deleting || updating}>
-                현재 결과 {filteredTodos.length}개를 휴지통으로
-              </button>
-              <button type="button" className="btn-secondary hover:border-danger/60 hover:text-danger" onClick={() => void deleteIds(allTodos.map((todo) => todo.id), "전체 할 일")} disabled={!allTodos.length || deleting || updating}>
-                전체 {allTodos.length}개를 휴지통으로
-              </button>
-            </div>
-          </details>
-
-          <details className="mt-3 border-t border-ui-divider bg-transparent">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-ink-300 hover:bg-ink-800/45 hover:text-ink-100">
-              <Settings2 size={15} className="text-accent-300" />선택 항목 일괄 변경
-            </summary>
-            <div className="grid gap-2 border-t border-ink-700/50 p-3 md:grid-cols-2 2xl:grid-cols-4">
-              <label className="space-y-1 text-xs font-semibold text-ink-400">
-                <span className="inline-flex items-center gap-1.5"><FolderKanban size={13} />프로젝트</span>
-                <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={projectValue} onChange={(event) => setProjectValue(event.target.value)}><option value="">프로젝트 없음</option>{projects.filter((project) => !project.archived).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</SelectField><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PROJECT", value: projectValue || null }, "프로젝트")}>적용</button></div>
-              </label>
-              <label className="space-y-1 text-xs font-semibold text-ink-400">
-                <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />실행일</span>
-                <div className="flex gap-1.5"><input className="field" type="date" value={dateValue} onChange={(event) => setDateValue(event.target.value)} /><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || !dateValue || updating || deleting} onClick={() => void applyBulkAction({ type: "DATE", value: dateValue }, "실행일")}>적용</button></div>
-              </label>
-              <label className="space-y-1 text-xs font-semibold text-ink-400">
-                <span className="inline-flex items-center gap-1.5"><Activity size={13} />작업 상태</span>
-                <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={workflowValue} onChange={(event) => setWorkflowValue(event.target.value as TodoWorkflowStatus)}>{(["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const).map((status) => <option key={status} value={status}>{workflowStatusLabels[status]}</option>)}</SelectField><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "WORKFLOW_STATUS", value: workflowValue }, "작업 상태")}>적용</button></div>
-              </label>
-              <label className="space-y-1 text-xs font-semibold text-ink-400">
-                <span className="inline-flex items-center gap-1.5"><Flag size={13} />우선순위</span>
-                <div className="flex gap-1.5"><SelectField wrapperClassName="flex-1" value={priorityValue} onChange={(event) => setPriorityValue(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></SelectField><button type="button" className="btn-secondary shrink-0 px-2.5" disabled={!selectedIds.size || updating || deleting} onClick={() => void applyBulkAction({ type: "PRIORITY", value: priorityValue }, "우선순위")}>적용</button></div>
-              </label>
-            </div>
-          </details>
-
-          {actionMessage ? <p className="mt-3 rounded-md border border-success/30 bg-success/[0.08] px-3 py-2 text-xs font-semibold text-success" role="status">{actionMessage}</p> : null}
-          {actionError ? <p className="mt-3 rounded-md border border-danger/40 bg-danger/[0.08] px-3 py-2 text-xs font-semibold text-danger" role="alert">{actionError}</p> : null}
+          {actionMessage ? <p className="rounded-md border border-success/30 bg-success/[0.08] px-3 py-2 text-xs font-medium text-success" role="status">{actionMessage}</p> : null}
+          {actionError ? <p className="rounded-md border border-danger/40 bg-danger/[0.08] px-3 py-2 text-xs font-medium text-danger" role="alert">{actionError}</p> : null}
         </section>
       ) : null}
 
@@ -277,6 +272,17 @@ export function AllTodosPage({
         selectedIds={selectedIds}
         onSelectTodo={toggleSelected}
         onToggleGroupSelection={toggleGroup}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="휴지통으로 이동"
+        description={pendingDelete ? `${pendingDelete.label} ${pendingDelete.ids.length}개를 휴지통으로 이동할까요? 휴지통에서 언제든 복원할 수 있습니다.` : ""}
+        confirmLabel="휴지통으로 이동"
+        tone="danger"
+        busy={deleting}
+        onConfirm={confirmDeleteIds}
+        onCancel={() => { if (!deleting) setPendingDelete(null); }}
       />
     </div>
   );
