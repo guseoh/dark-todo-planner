@@ -191,6 +191,16 @@ try {
   assert.ok(templateWrite.items.some(item => item.id === savedTemplate.id));
   expectStatus(await request(`/api/task-templates/${savedTemplate.id}`, "DELETE"), 200, "Remove the synced todo template");
 
+  const soon = new Date(Date.now() + 1500).toISOString();
+  expectStatus(await request(`/api/todos/${inherited.id}/reminder`, "PUT", { remindAt: soon, deliveryMode: "DESKTOP" }), 200, "Schedule a Windows reminder");
+  expectStatus(await request(`/api/todos/${overridden.id}/reminder`, "PUT", { remindAt: soon, deliveryMode: "DISCORD" }), 200, "Schedule a Discord reminder");
+  const passedIds = async (label) => expectStatus(await request("/api/reminders/passed"), 200, label).reminders.map(reminder => reminder.todoId);
+  assert.deepEqual(await passedIds("Future reminders have not passed"), []);
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  assert.deepEqual(await passedIds("Windows reminder passed, Discord still has time to deliver"), [inherited.id]);
+  expectStatus(await request(`/api/todos/${inherited.id}/reminder`, "PUT", { remindAt: null }), 200, "Remove the passed reminder");
+  assert.deepEqual(await passedIds("Removed reminder is not listed"), []);
+
   const calendar = expectStatus(await request("/api/calendar/feed", "POST", { includeTimeEntries: false }), 201, "Create a private calendar link");
   const calendarPath = new URL(calendar.url).pathname;
   const icsFeed = await fetch(url(calendarPath), { signal: AbortSignal.timeout(10000) });

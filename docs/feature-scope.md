@@ -30,7 +30,7 @@
 | Focus Timer(포모도로) | `TimePlanningPanel`, `useTimePlanning`, 미등록 `timeRoutes`(`/focus-sessions`, `/timer-settings`) 삭제 | `timer_settings` 테이블과 백업. `focus_sessions`는 시간 측정이 재사용 |
 | Insights | `InsightsPage`, `lib/insights` 삭제 | - |
 | 미사용 컴포넌트·유틸 | `GoalCard`, `TodoList`, `TodoItem`, `TodoDeleteNoticeModal`, `SmartViewSidebarSection`, `SmartViewDirectPanel`, `lib/id`, `lib/storage`, `lib/storageKeys`, `lib/shareTarget`, 미사용 `types/*` 삭제 | - |
-| 개별 Todo 리마인더 | 사용 중(비활성 아님) | 할 일 편집 창에서 예약한다. Discord는 5분 Cron(`runDueTodoReminders`), Windows는 실행 중인 앱이 1분마다 확인해 표시한다 |
+| 개별 Todo 리마인더 | 사용 중(비활성 아님) | 할 일 편집 창에서 예약한다. Discord는 5분 Cron(`runDueTodoReminders`), Windows는 실행 중인 앱이 1분마다 확인해 표시한다. 전달이 확인되지 않은 지난 알림은 상단 종 메뉴에 최근 7일치를 모은다 |
 
 오늘의 집중 순서와 주간 캘린더 시간표에는 `/api/daily-plans`와 `/api/time-blocks`를 사용한다. 반복 할 일은 `4b5ea3d`에서 의도적으로 제거되어 다시 넣지 않았다.
 

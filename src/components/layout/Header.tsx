@@ -1,5 +1,5 @@
 import { AlertCircle, CalendarCheck2, Github, LogOut, PanelTop, Plus, Search, UserRound } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { openExternalLink } from "../../lib/externalUrl";
 import { Button } from "../ui/Button";
@@ -14,9 +14,10 @@ type HeaderProps = {
   onSearch?: () => void;
   onOpenMini?: () => void;
   activeView?: string;
+  reminders?: ReactNode;
 };
 
-export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearch, onOpenMini, activeView }: HeaderProps) {
+export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearch, onOpenMini, activeView, reminders }: HeaderProps) {
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
   useDismissibleDetails(accountMenuRef, activeView);
   const closeAccountMenu = () => { if (accountMenuRef.current) accountMenuRef.current.open = false; };
@@ -40,6 +41,7 @@ export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearc
               <span className="sr-only md:not-sr-only">오프라인 대기</span>
             </div>
           ) : null}
+          {reminders}
           {onOpenMini ? <button type="button" className="ui-icon-button ui-icon-button--neutral h-8 w-8" onClick={onOpenMini} aria-label="미니 창 열기" title="미니 창 열기"><PanelTop size={15} /></button> : null}
           {onSearch ? (
             <Button variant="secondary" onClick={onSearch} className="app-search-button" title="검색 및 명령 (Ctrl+K)" aria-label="검색 및 명령">

@@ -382,20 +382,15 @@ export async function runDueTodoReminders(env: Bindings, now = new Date()): Prom
         failed++;
         continue;
       }
-      if (response.status >= 400 && response.status < 500 && response.status !== 408) {
-        await env.DB.prepare(`UPDATE todo_reminders SET status = 'CANCELLED', claim_token = NULL, claimed_at = NULL, updated_at = ?
-          WHERE id = ? AND status = 'PENDING' AND delivery_mode = 'DISCORD' AND claim_token = ?`).bind(nowIso, reminder.id, token).run();
-        failed++;
-        continue;
-      }
       if (!response.ok) throw new Error("Discord notification failed.");
       const updated = await env.DB.prepare(`UPDATE todo_reminders SET status = 'SENT', sent_at = ?, claim_token = NULL, claimed_at = NULL, updated_at = ?
         WHERE id = ? AND status = 'PENDING' AND claim_token = ?`).bind(nowIso, nowIso, reminder.id, token).run();
       if (updated.meta.changes === 1) sent++;
     } catch {
       failed++;
-      // Keep the claim if Discord may already have delivered the message, including
-      // when marking it sent fails. Saving a new reminder explicitly clears it.
+      // Keep the claim when Discord rejects the message, or may already have delivered it
+      // (including when marking it sent fails). The reminder stays PENDING, so the app lists
+      // it as passed; CANCELLED means the user removed it. Saving a new reminder clears the claim.
       console.error("[todo-reminder] Delivery could not be confirmed; automatic retry is disabled.");
     }
   }
