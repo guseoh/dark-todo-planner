@@ -27,6 +27,17 @@ describe("offline snapshot reconciliation", () => {
     expect(replayQueuedTodoMutations([base], [{ ...queued("UPDATE", "/api/todos/a", change), state: "FAILED" }])[0].title).toBe("수정 후");
   });
 
+  it("keeps, changes and clears an estimate in queued edits", () => {
+    const estimated = { ...base, estimateMinutes: 30 };
+    const replay = (body: object) => replayQueuedTodoMutations([estimated], [queued("UPDATE", "/api/todos/a", body)])[0].estimateMinutes;
+    const olderVersionBody = { title: base.title, date: base.date };
+    expect(replay(olderVersionBody)).toBe(30);
+    expect(replay({ ...olderVersionBody, estimateMinutes: 45 })).toBe(45);
+    expect(replay({ ...olderVersionBody, estimateMinutes: null })).toBeUndefined();
+    const created = replayQueuedTodoMutations([], [queued("CREATE", "/api/offline/todos/c", { ...olderVersionBody, estimateMinutes: 20 })]);
+    expect(created[0].estimateMinutes).toBe(20);
+  });
+
   it("replays completion, bulk update and bulk trash in insertion order", () => {
     const result = replayQueuedTodoMutations([base, { ...base, id: "b" }], [
       queued("UPDATE", "/api/todos/a/completion", { completed: true }, 3),

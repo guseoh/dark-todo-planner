@@ -49,6 +49,7 @@ export function replayQueuedTodoMutations(serverTodos: readonly Todo[], queued: 
         priority: isPriority(body.priority) ? body.priority : "MEDIUM",
         completed,
         archived: body.archived === true,
+        estimateMinutes: typeof body.estimateMinutes === "number" ? body.estimateMinutes : undefined,
         createdAt: mutation.createdAt,
         updatedAt: mutation.createdAt,
       });
@@ -103,6 +104,8 @@ export function replayQueuedTodoMutations(serverTodos: readonly Todo[], queued: 
     delete changes.userId;
     delete changes.createdAt;
     delete changes.category;
+    // null is the request form of "cleared"; an edit queued by an older version has no key and keeps the value.
+    if ("estimateMinutes" in changes) changes.estimateMinutes = changes.estimateMinutes ?? undefined;
     if (typeof changes.title !== "string" || typeof changes.date !== "string") continue;
     const next = { ...todo, ...changes, updatedAt: mutation.createdAt };
     if (next.categoryId !== previousCategoryId) next.category = undefined;

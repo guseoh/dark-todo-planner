@@ -23,13 +23,13 @@ todoBulkCopyRoutes.post("/todos/bulk-copy", async (c) => {
         INSERT INTO todos (
           id, user_id, category_id, project_id, milestone_id, parent_todo_id,
           title, memo, reference_url, reference_label, date, due_date,
-          start_time, end_time, planning_state, workflow_status,
+          start_time, end_time, estimate_minutes, planning_state, workflow_status,
           priority, completed, archived, archived_at, sort_order, created_at, updated_at
         )
         SELECT
           ?, user_id, category_id, project_id, milestone_id, NULL,
           title, memo, NULL, NULL, ?, due_date,
-          NULL, NULL, 'SCHEDULED', 'TODO',
+          NULL, NULL, estimate_minutes, 'SCHEDULED', 'TODO',
           priority, 0, 0, NULL, sort_order, ?, ?
         FROM todos
         WHERE id = ? AND user_id = ? AND archived = 0

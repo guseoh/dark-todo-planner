@@ -11,6 +11,8 @@ export const todoInputSchema = z.object({
   blockReason: z.string().trim().max(1000).optional().nullable(), unblockCondition: z.string().trim().max(1000).optional().nullable(),
   date: z.string().min(1), dueDate: z.string().optional().nullable(),
   startTime: z.string().optional().nullable(), endTime: z.string().optional().nullable(),
+  /** Omitted = keep the stored value on update (older app versions do not send it); null = clear. */
+  estimateMinutes: z.number().int().min(1).max(1440).nullable().optional(),
   referenceUrl: optionalHttpUrl, referenceLabel: z.string().trim().max(80).optional().nullable(),
   planningState: z.enum(["INBOX", "SCHEDULED", "SOMEDAY", "WAITING"]).default("SCHEDULED"), workflowStatus: z.enum(["TODO", "IN_PROGRESS", "BLOCKED", "DONE"]).default("TODO"),
   priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM"), completed: z.boolean().optional(),

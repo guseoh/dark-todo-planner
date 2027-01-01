@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { addDays } from "date-fns";
 import { api, jsonBody } from "../../lib/api/client";
-import { PLANNER_DAY_START_HOUR, formatKoreanDate, parseDateKey, toDateKey, todayKey } from "../../lib/date";
+import { formatKoreanDate, todayKey } from "../../lib/date";
 import { getEntityColor } from "../../lib/entityColor";
+import { plannedBlockRange } from "../../lib/estimate";
+import { DAY_START, TIME_BLOCKS_CHANGED, clock, shiftDate, toBlockFields } from "../../lib/timeBlock";
 import {
   DAY_MINUTES, activeAsEntry, clockLabel, entryCategoryName, entryColor, formatDuration, intervalOnDay,
   plannerDayStart, totalMs, totalsByCategory, measuredTotals, type TimeDimension,
@@ -22,15 +23,11 @@ import { Modal } from "../common/Modal";
  * work stays on the day it belongs to. Planned blocks keep their clock times in D1; blocks that
  * start before 03:00 are drawn at the bottom of the previous day's column.
  */
-const DAY_START = PLANNER_DAY_START_HOUR * 60;
 const STEP = 15;
 const HOUR_PX = 48;
 const DEFAULT_WINDOW: [number, number] = [6, 16]; // 09:00–19:00
 const FULL_KEY = "dark-todo-planner:timetable-full-day";
-const clock = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
-const clockText = (value: number) => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-const shiftDate = (date: string, days: number) => toDateKey(addDays(parseDateKey(date), days));
 
 type Placed = { block: TimeBlock; column: string; start: number; end: number };
 const place = (block: TimeBlock): Placed => {
@@ -38,13 +35,6 @@ const place = (block: TimeBlock): Placed => {
   return start < DAY_START
     ? { block, column: shiftDate(block.date, -1), start: start + DAY_MINUTES - DAY_START, end: Math.min(DAY_MINUTES, end + DAY_MINUTES - DAY_START) }
     : { block, column: block.date, start: start - DAY_START, end: Math.min(DAY_MINUTES, end - DAY_START) };
-};
-/** Planner-day column + offsets → the date and clock times stored in D1 (a block cannot cross midnight). */
-const toBlockFields = (column: string, startOffset: number, endOffset: number) => {
-  let start = startOffset + DAY_START; let end = endOffset + DAY_START; let date = column;
-  if (start >= DAY_MINUTES) { date = shiftDate(column, 1); start -= DAY_MINUTES; end -= DAY_MINUTES; }
-  else end = Math.min(end, DAY_MINUTES - 1);
-  return { date, startTime: clockText(start), endTime: clockText(Math.max(end, start + 1)) };
 };
 
 type Props = {
@@ -120,12 +110,14 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
     let live = true;
     setError("");
     // Blocks starting before 03:00 on the day after the week belong to the last column.
-    void api<{ timeBlocks: TimeBlock[] }>(`/api/time-blocks?from=${weekStart}&to=${shiftDate(weekEnd, 1)}`)
+    const load = () => void api<{ timeBlocks: TimeBlock[] }>(`/api/time-blocks?from=${weekStart}&to=${shiftDate(weekEnd, 1)}`)
       .then(({ timeBlocks }) => { if (live) { setBlocks(timeBlocks); setLoadedWeek(weekStart); } })
       .catch(() => { if (live) setError("시간 블록을 불러오지 못했습니다."); });
+    load();
+    window.addEventListener(TIME_BLOCKS_CHANGED, load);
     // The grid shows minutes: a running timer refreshes it every 15s instead of redrawing the whole week each second.
     const timerId = window.setInterval(() => setNow(new Date()), active ? 15_000 : 60_000);
-    return () => { live = false; window.clearInterval(timerId); };
+    return () => { live = false; window.removeEventListener(TIME_BLOCKS_CHANGED, load); window.clearInterval(timerId); };
   }, [visible, weekStart, weekEnd, active]);
 
   const toggleFullDay = () => {
@@ -284,10 +276,16 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
             const dragged = weekBlocks.find(({ block }) => value === `block:${block.id}`)?.block;
             const todo = todos.find(({ id }) => id === (dragged?.todoId ?? value));
             if (!dragged && !todo) return;
-            const duration = clamp(dragged?.plannedMinutes ?? 30, STEP, winEnd - winStart);
-            const start = clamp(minuteAt(event.currentTarget, event.clientY), winStart, winEnd - duration);
+            const point = minuteAt(event.currentTarget, event.clientY);
+            let range = plannedBlockRange(point, todo?.estimateMinutes, winStart, winEnd);
+            if (dragged) {
+              // Moving an existing block keeps the length the user gave it, even if the estimate changed later.
+              const duration = clamp(dragged.plannedMinutes, STEP, winEnd - winStart);
+              const start = clamp(point, winStart, winEnd - duration);
+              range = { start, end: start + duration };
+            }
             void save({ title: dragged?.title ?? todo!.title, todoId: todo?.id ?? dragged?.todoId ?? undefined, completed: dragged?.completed,
-              ...toBlockFields(date, start, start + duration) }, dragged, todo);
+              ...toBlockFields(date, range.start, range.end) }, dragged, todo);
           }}>
           {weekBlocks.filter(({ column, start, end }) => column === date && end > winStart && start < winEnd).map(({ block, start: rawStart, end: rawEnd }) => {
             const start = Math.max(winStart, rawStart);

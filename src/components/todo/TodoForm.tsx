@@ -1,9 +1,10 @@
 import { useDismissibleDetails } from "../../hooks/useDismissibleDetails";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
-import { CalendarDays, Check, ChevronDown, Flag, FolderKanban, Plus, SlidersHorizontal, Tags } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Flag, FolderKanban, Plus, SlidersHorizontal, Tags, X } from "lucide-react";
 import { addDays } from "date-fns";
 import { parseDateKey, todayKey, toDateKey } from "../../lib/date";
+import { ESTIMATE_ERROR, parseEstimateInput } from "../../lib/estimate";
 import { parseQuickTodoDraft } from "../../lib/quickAdd";
 import type { Category } from "../../types/category";
 import type { Project } from "../../types/project";
@@ -119,10 +120,17 @@ export function TodoForm({
   const categoryMenuRef = useRef<HTMLDetailsElement | null>(null);
   const detailsId = useId();
   const [titleFocused, setTitleFocused] = useState(false);
-  const [title, setTitle] = useState("");
+  const [title, setTitleText] = useState("");
+  // Recognized words the user chose to keep as plain title text. Retyping a word makes it recognizable again.
+  const [keptWords, setKeptWords] = useState<string[]>([]);
+  const setTitle = (next: string) => {
+    setTitleText(next);
+    setKeptWords((words) => words.filter((word) => next.includes(word)));
+  };
   const [memo, setMemo] = useState("");
   const [date, setDate] = useState(defaultDate || todayKey());
   const [dueDate, setDueDate] = useState("");
+  const [estimate, setEstimate] = useState("");
   const [priority, setPriority] = useState<TodoPriority>("MEDIUM");
   const [categoryId, setCategoryId] = useState(defaultCategoryId);
   const [projectId, setProjectId] = useState(defaultProjectId);
@@ -151,8 +159,10 @@ export function TodoForm({
   const { todo: parsed, chips } = parseQuickTodoDraft(title, today, {
     categories: lockCategory ? [] : categories,
     projects,
-  });
+    planningState,
+  }, keptWords);
 
+  const parsedEstimate = parseEstimateInput(estimate);
   const inheritedCategoryId = projects.find(project => project.id === (parsed.projectId ?? projectId))?.defaultCategoryId;
   const effectiveCategoryId = (lockCategory ? categoryId : (parsed.categoryId ?? categoryId)) || (categories.some(category => category.id === inheritedCategoryId) ? inheritedCategoryId : undefined);
   const defaultCategoryLabel = categories.find(category => category.id === inheritedCategoryId)?.name;
@@ -168,7 +178,7 @@ export function TodoForm({
     const template = templates.find(item => item.id === id);
     if (!template) return;
     setTitle(template.title); setMemo(template.memo); setPriority(template.priority);
-    setDate(defaultDate || todayKey()); setDueDate(""); setPlanningState(defaultPlanningState);
+    setDate(defaultDate || todayKey()); setDueDate(""); setEstimate(""); setPlanningState(defaultPlanningState);
     setProjectId(projects.some(item => item.id === template.projectId && !item.archived) ? template.projectId! : defaultProjectId);
     if (!lockCategory) setCategoryId(categories.some(item => item.id === template.categoryId) ? template.categoryId! : defaultCategoryId);
     setShowDetails(true); titleInputRef.current?.focus();
@@ -180,6 +190,7 @@ export function TodoForm({
     setMemo("");
     setDate(defaultDate || todayKey());
     setDueDate("");
+    setEstimate("");
     setPriority("MEDIUM");
     setCategoryId(defaultCategoryId);
     setProjectId(defaultProjectId);
@@ -202,6 +213,8 @@ export function TodoForm({
       return;
     }
 
+    if (!parsedEstimate.valid) { setShowDetails(true); return; }
+
     const nextPlanningState = parsed.planningState ?? planningState;
     const nextDate = parsed.date || date || defaultDate || todayKey();
 
@@ -212,6 +225,8 @@ export function TodoForm({
       memo,
       date: nextPlanningState === "SCHEDULED" ? nextDate : UNSCHEDULED_DATE,
       dueDate: parsed.dueDate || dueDate || undefined,
+      estimateMinutes: parsed.estimateMinutes ?? parsedEstimate.minutes,
+      plannedStart: parsed.plannedStart,
       planningState: nextPlanningState,
       priority: parsed.priority || priority,
     };
@@ -427,14 +442,16 @@ export function TodoForm({
       {chips.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="빠른 문법 적용">
           {chips.map(({ start, end, text, value }) => (
-            <button key={start} type="button" className="todo-composer-chip rounded-md" aria-label={`${text} 제거`}
-              onClick={() => {
-                setTitle(title.slice(0, start) + title.slice(end));
-                titleInputRef.current?.focus();
-              }}>
-              <span>{text === value ? text : `${text} · ${value}`}</span>
-              <span aria-hidden="true" className="ml-0.5 text-ui-muted">×</span>
-            </button>
+            <span key={start} className="todo-composer-token">
+              <button type="button" aria-label={`${text} 인식 해제`} title="인식만 해제하고 단어는 제목에 남깁니다"
+                onClick={() => { setKeptWords((words) => [...words, text]); titleInputRef.current?.focus(); }}>
+                {text === value ? text : `${text} · ${value}`}
+              </button>
+              <button type="button" aria-label={`${text} 지우기`} title="제목에서 단어를 지웁니다"
+                onClick={() => { setTitle(title.slice(0, start) + title.slice(end)); titleInputRef.current?.focus(); }}>
+                <X size={12} aria-hidden="true" />
+              </button>
+            </span>
           ))}
         </div>
       ) : null}
@@ -442,7 +459,7 @@ export function TodoForm({
       <p role="status" className={addedElsewhere ? "mt-2 text-xs text-ui-secondary" : "sr-only"}>{addedElsewhere}</p>
       {showSyntaxHint && titleFocused ? (
         <p className="todo-composer-form__syntax-hint mt-2 text-[11px] leading-5 text-ui-muted">
-          빠른 문법: 내일 · !high · @프로젝트 · +카테고리 · due:내일 · someday / waiting
+          빠른 문법: 내일 · 다음주 금요일 · 1/5 · 오후 3시 · 30분 · !high · @프로젝트 · +카테고리 · due:금요일 · 언젠가 / 대기
         </p>
       ) : null}
       <div id={detailsId} hidden={!showDetails}>
@@ -463,6 +480,8 @@ export function TodoForm({
             categoryId={categoryId}
             projectId={projectId}
             planningState={planningState}
+            estimate={estimate}
+            estimateError={parsedEstimate.valid ? "" : ESTIMATE_ERROR}
             memo={memo}
             categories={categories}
             projects={projects}
@@ -475,6 +494,7 @@ export function TodoForm({
             onCategoryChange={setCategoryId}
             onProjectChange={setProjectId}
             onPlanningStateChange={setPlanningState}
+            onEstimateChange={setEstimate}
             onMemoChange={setMemo}
           />
         ) : null}
