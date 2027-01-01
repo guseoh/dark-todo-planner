@@ -48,9 +48,10 @@ describe("toTodoRequestBody", () => {
 });
 
 describe("savePlannedStart", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
   const stub = (status: number) => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status, headers: { "content-type": "application/json" } }));
+    vi.stubEnv("VITE_TERN_QA", "0"); // The QA build answers from its fixture instead of calling fetch.
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("window", new EventTarget());
     return fetchMock;
