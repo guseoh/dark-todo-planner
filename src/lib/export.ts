@@ -64,7 +64,7 @@ export const buildPlannerMarkdown = ({
       lines.push("자료", ...project.resources.map((resource) => `- [${resource.label}](${resource.url})`), "");
     }
     if (projectTodos.length) lines.push(...projectTodos.map(todoDetail), "");
-    else lines.push("- Todo 없음", "");
+    else lines.push("- 할 일 없음", "");
   }
 
   const unprojected = activeTodos.filter((todo) => !todo.projectId || !projectMap.has(todo.projectId));

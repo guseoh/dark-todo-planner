@@ -946,7 +946,7 @@ button:disabled {
   .app-nav-button[aria-current="page"] .app-nav-indicator { background: var(--info); }
   .app-search-button kbd {
     padding: .1rem .3rem; border: 1px solid var(--ui-divider); border-radius: 3px;
-    background: var(--surface-2); color: var(--text-muted); font-size: .65rem; font-weight: 500;
+    background: var(--surface-2); color: var(--text-muted); font-size: .75rem; font-weight: 500;
   }
   .app-search-button:hover { border-color: color-mix(in srgb, var(--info) 42%, var(--button-secondary-border)); }
   @media (max-width: 639px) {
@@ -1876,7 +1876,7 @@ button:disabled {
   letter-spacing: -.015em; overflow-wrap: anywhere;
 }
 .calendar-selected-panel .todo-row--today .todo-row__meta {
-  margin-top: .18rem; gap: .3rem .55rem; font-size: .69rem; line-height: 1.45;
+  margin-top: .18rem; gap: .3rem .55rem; font-size: .75rem; line-height: 1.45;
 }
 .calendar-selected-panel .todo-row--today .todo-complete-button {
   width: 30px; height: 34px; flex-shrink: 0;
@@ -2194,7 +2194,7 @@ button:disabled {
 .project-v4-card__title { display: block; width: 100%; text-align: left; padding: .3rem 0; color: var(--text-primary); font-size: .84rem; font-weight: 560; line-height: 1.45; overflow-wrap: anywhere; }
 .project-v4-card__title:hover { color: var(--accent); }
 .project-v4-card__parent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: .7rem; }
-.project-v4-card__meta { display: flex; flex-wrap: wrap; gap: .25rem .55rem; color: var(--text-secondary); font-size: .68rem; padding: .45rem 0 0 1.6rem; }
+.project-v4-card__meta { display: flex; flex-wrap: wrap; gap: .25rem .55rem; color: var(--text-secondary); font-size: .75rem; padding: .45rem 0 0 1.6rem; }
 .project-v4-card__meta span { max-width: 100%; }
 
 /* V4 calendar: full-size month grid, independently opened date inspector. */
@@ -2224,7 +2224,7 @@ button:disabled {
 .calendar-page .calendar-v4-day[data-today="true"]:not([data-selected="true"]) {
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
-.calendar-page .calendar-v4-week-toolbar { padding: .5rem 0 1rem; border-bottom: 1px solid var(--ui-divider); }
+.calendar-page .calendar-v4-week-toolbar { padding: .25rem 0 .5rem; border-bottom: 1px solid var(--ui-divider); }
 .calendar-page .calendar-v4-week-scroll { overflow-x: auto; padding-bottom: .25rem; }
 .calendar-page .calendar-v4-week-day {
   border-radius: 4px; min-height: 74px; background: transparent;
@@ -2234,7 +2234,7 @@ button:disabled {
   border-color: var(--accent); box-shadow: inset 0 -2px var(--accent);
 }
 .calendar-page .calendar-v4-week-goals {
-  border-top: 1px solid var(--ui-divider); padding: .75rem 0;
+  border-top: 1px solid var(--ui-divider); padding: .15rem 0;
 }
 .calendar-page .calendar-v4-week-goals > summary::-webkit-details-marker { display: none; }
 .calendar-page .calendar-v4-week-goals[open] > summary svg { transform: rotate(180deg); }
@@ -2259,7 +2259,7 @@ button:disabled {
 .project-page .project-kanban-column__limit > summary {
   display: inline-flex; align-items: center; gap: .35rem; min-height: 30px; padding: .25rem .4rem;
   border: 1px solid var(--border-default); border-radius: 3px; color: var(--text-secondary);
-  font-size: .69rem; list-style: none; cursor: pointer;
+  font-size: .75rem; list-style: none; cursor: pointer;
 }
 .project-page .project-kanban-column__limit > summary::-webkit-details-marker { display: none; }
 .project-page .project-kanban-column__limit > summary:hover,
@@ -2313,7 +2313,7 @@ button:disabled {
   margin-left: 24px; min-height: 22px;
 }
 .activity-heatmap__months > span {
-  color: var(--text-secondary); font-size: .65rem; white-space: nowrap;
+  color: var(--text-secondary); font-size: .75rem; white-space: nowrap;
 }
 .activity-heatmap__body { display: flex; align-items: start; gap: 5px; }
 .activity-heatmap__weekdays {
@@ -2322,7 +2322,7 @@ button:disabled {
 }
 .activity-heatmap__weekdays span {
   display: inline-flex; align-items: center; justify-content: flex-start;
-  font-size: .6rem; color: var(--text-secondary);
+  font-size: .75rem; color: var(--text-secondary);
 }
 .activity-heatmap__weeks { display: flex; align-items: start; gap: var(--activity-gap); }
 .activity-heatmap__week { display: grid; grid-template-rows: repeat(7, var(--activity-cell)); gap: var(--activity-gap); }
@@ -2346,7 +2346,7 @@ button:disabled {
 :root[data-theme="light"] .activity-panel--github .activity-heatmap__day--2 { background: #83CCA2; }
 :root[data-theme="light"] .activity-panel--github .activity-heatmap__day--3 { background: #3C9C68; }
 :root[data-theme="light"] .activity-panel--github .activity-heatmap__day--4 { background: #146A42; }
-.activity-panel__footer { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; margin-top: .9rem; color: var(--text-secondary); font-size: .69rem; }
+.activity-panel__footer { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; margin-top: .9rem; color: var(--text-secondary); font-size: .75rem; }
 .activity-heatmap__legend { display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .activity-heatmap__legend .activity-heatmap__day { --activity-cell: 9px; }
 .activity-panel__empty { padding: 2.6rem 0 2.3rem; color: var(--text-secondary); font-size: .82rem; line-height: 1.65; }
@@ -2490,6 +2490,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
     align-items: start;
     gap: 16px;
   }
+  .calendar-page .calendar-v4-week { row-gap: 8px; }
   .calendar-page .calendar-v4-week > * { margin-top: 0; }
   .calendar-v4-week-toolbar, .calendar-v4-week-goals { grid-column: 1 / -1; }
   .calendar-v4-week-goals { grid-row: 2; }
@@ -2581,6 +2582,19 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
     cursor: grab;
     font-size: 12px;
   }
+  .calendar-external-event {
+    position: absolute;
+    inset-inline: 2px;
+    overflow: hidden;
+    padding: 2px 4px;
+    border: 1px dashed color-mix(in srgb, var(--event-color) 60%, transparent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--event-color) 10%, transparent);
+    color: var(--ui-text-secondary);
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .calendar-external-day { border-inline-start: 2px solid; padding-inline: 4px; margin-bottom: 2px; font-size: 12px; color: var(--ui-text-secondary); }
   .calendar-time-resize { position: absolute; inset: auto 0 0; height: 7px; cursor: ns-resize; }
   .calendar-time-selection { pointer-events: none; background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
   .calendar-now-line { position: absolute; inset-inline: 0; height: 1.5px; pointer-events: none; background: var(--danger); }
@@ -2771,7 +2785,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 }
 .quick-timer__menu button { padding: .4rem .6rem; border-radius: 5px; color: var(--ui-text-primary); font-size: .8rem; text-align: left; }
 .quick-timer__menu button:hover:not(:disabled) { background: var(--ui-hover); }
-.quick-timer__heading { padding: .35rem .6rem .15rem; color: var(--text-muted); font-size: .68rem; font-weight: 600; }
+.quick-timer__heading { padding: .35rem .6rem .15rem; color: var(--text-muted); font-size: .75rem; font-weight: 600; }
 
 
 /* Memo and scratchpad: shared live-Markdown editing without added visual chrome. */
@@ -2948,7 +2962,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
   padding: .2rem .45rem .5rem; color: var(--text-muted); font-size: .7rem;
 }
 .memo-page .memo-workspace--editor .memo-section__heading h3 { font-size: .72rem; font-weight: 600; }
-.memo-page .memo-workspace--editor .memo-section__heading span { font-size: .68rem; }
+.memo-page .memo-workspace--editor .memo-section__heading span { font-size: .75rem; }
 .memo-page .memo-workspace--editor .memo-note-grid {
   grid-template-columns: minmax(0, 1fr);
   display: grid; gap: .2rem;
@@ -3021,7 +3035,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
   display: flex; flex-wrap: wrap; align-items: center;
   justify-content: space-between; gap: .45rem .85rem;
 }
-.memo-page .memo-document-metadata fieldset legend { font-size: .68rem; color: var(--text-muted); font-weight: 500; }
+.memo-page .memo-document-metadata fieldset legend { font-size: .75rem; color: var(--text-muted); font-weight: 500; }
 .memo-page .memo-document-metadata .memo-color-picker { min-height: 28px; gap: .35rem; }
 .memo-page .memo-document-metadata .memo-color-swatch { width: 22px; height: 22px; }
 .memo-page .memo-document-metadata label { min-height: 28px; }
@@ -3356,7 +3370,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .all-todos-page .todo-row .todo-row__title { font-size:13px; line-height:1.5; }
 .all-todos-page .todo-row .todo-row__content { display:block; padding-block:2px; }
 .all-todos-page .todo-row .todo-row__meta { margin-top:2px; }
-.all-todos-page .todo-row__meta { font-size:11px; }
+.all-todos-page .todo-row__meta { font-size:12px; }
 
 .project-page .project-v4-board { gap:10px; }
 .project-page .project-kanban-column[data-collapsed="false"] { padding:9px; border-top:1px solid var(--ui-divider); }
@@ -3393,7 +3407,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
 .calendar-page .calendar-day[data-today="true"] { background:color-mix(in srgb,var(--info) 10%,var(--ui-canvas)); }
 .calendar-page .calendar-day[data-selected="true"] { box-shadow:inset 0 0 0 1px var(--ui-focus); }
 .calendar-page .calendar-day[data-today="true"][data-selected="true"] { background:color-mix(in srgb,var(--info) 14%,var(--ui-canvas)); }
-.calendar-page [data-calendar-event] { border-radius:2px; font-size:11px; line-height:1.45; }
+.calendar-page [data-calendar-event] { border-radius:2px; font-size:12px; line-height:1.45; }
 
 .scratchpad-workspace .scratchpad-command-strip { padding-inline:0; border-bottom:1px solid var(--ui-divider); }
 .scratchpad-workspace .scratchpad-toolbar { padding-inline:0; }
@@ -3449,7 +3463,7 @@ form:not(:focus-within) > .todo-composer-form__syntax-hint { display: none; }
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px;
   background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning);
-  font-size: .68rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .today-page .today-overdue-notice {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem;

@@ -235,7 +235,7 @@ export function TodoForm({
     try {
       const created = await onAdd(input);
       if (!created) {
-        setSaveError("Todo 저장에 실패했습니다. 작성 중인 내용은 유지됩니다.");
+        setSaveError("할 일 저장에 실패했습니다. 작성 중인 내용은 유지됩니다.");
         return;
       }
       // Today's composer only lists today's work: say where a differently dated item went.
@@ -249,7 +249,7 @@ export function TodoForm({
       if (collapsible && !alwaysOpen) setExpanded(false);
       else window.requestAnimationFrame(() => titleInputRef.current?.focus());
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Todo 저장 중 오류가 발생했습니다.");
+      setSaveError(error instanceof Error ? error.message : "할 일 저장 중 오류가 발생했습니다.");
     } finally {
       setSaving(false);
     }
@@ -295,7 +295,7 @@ export function TodoForm({
 
   return (
     <form onSubmit={handleSubmit} className={`todo-composer-form ${collapsible ? "todo-composer-form--inline" : ""} ${todayCompact ? "todo-composer-form--today-compact" : ""} ${layout === "stacked" ? "todo-composer-form--stacked" : ""}`}
-      aria-label="Todo 빠른 추가"
+      aria-label="할 일 빠른 추가"
       onKeyDown={(event) => {
         if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229 || composing)) {
           event.preventDefault();
@@ -336,7 +336,7 @@ export function TodoForm({
             onFocus={() => setTitleFocused(true)}
             onBlur={() => setTitleFocused(false)}
             placeholder={placeholder ?? (alwaysOpen ? "할 일을 입력하고 Enter (예: 내일 !high @프로젝트)" : collapsible ? "할 일 이름" : "무엇을 할 예정인가요?")}
-            aria-label="Todo 제목"
+            aria-label="할 일 제목"
           />
         </div>
         {collapsible ? (
@@ -458,13 +458,13 @@ export function TodoForm({
       {saveError ? <p role="alert" className="mt-2 text-xs font-semibold text-danger">{saveError}</p> : null}
       <p role="status" className={addedElsewhere ? "mt-2 text-xs text-ui-secondary" : "sr-only"}>{addedElsewhere}</p>
       {showSyntaxHint && titleFocused ? (
-        <p className="todo-composer-form__syntax-hint mt-2 text-[11px] leading-5 text-ui-muted">
+        <p className="todo-composer-form__syntax-hint mt-2 text-xs leading-5 text-ui-muted">
           빠른 문법: 내일 · 다음주 금요일 · 1/5 · 오후 3시 · 30분 · !high · @프로젝트 · +카테고리 · due:금요일 · 언젠가 / 대기
         </p>
       ) : null}
       <div id={detailsId} hidden={!showDetails}>
         {showDetails ? <div className="flex flex-wrap items-center gap-2 border-t border-ui-divider py-2">
-          <select className="field min-h-8 w-auto text-xs" aria-label="Todo 템플릿" value={templateId} disabled={saving} onChange={event => loadTemplate(event.target.value)} onFocus={() => void refreshTemplates()}><option value="">템플릿 불러오기</option>{templates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
+          <select className="field min-h-8 w-auto text-xs" aria-label="할 일 템플릿" value={templateId} disabled={saving} onChange={event => loadTemplate(event.target.value)} onFocus={() => void refreshTemplates()}><option value="">템플릿 불러오기</option>{templates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
           <button type="button" className="btn-secondary text-xs" disabled={saving || !parsed.title.trim()} onClick={saveTemplate}>템플릿 저장</button>
           <button type="button" className="btn-secondary text-xs" disabled={saving || !templateId} onClick={async () => {
             if (await changeTemplate("DELETE", templateId)) { setTemplateId(""); setTemplateNotice(""); }

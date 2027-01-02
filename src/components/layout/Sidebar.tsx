@@ -137,7 +137,7 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
             <button type="button" onClick={() => onChangeView("today")} aria-label="Tern 홈" title={collapsed && !hoverExpanded ? "Tern" : undefined}
               className={`flex min-h-9 min-w-0 items-center rounded-md text-left transition-colors hover:bg-ui-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-focus ${showExpandedContent ? "gap-2.5 px-1.5" : "justify-center px-2"}`}>
               <span className="sidebar-brand-mark flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-ui-divider bg-ui-surface text-ui-focus"><CalendarCheck size={16} /></span>
-              {showExpandedContent ? <span className="min-w-0"><span className="block truncate text-[13.5px] font-bold tracking-tight text-ink-100">Tern</span><span className="block truncate text-[11px] text-ink-500">개인 작업 관리</span></span> : null}
+              {showExpandedContent ? <span className="min-w-0"><span className="block truncate text-[13.5px] font-bold tracking-tight text-ink-100">Tern</span><span className="block truncate text-xs text-ink-500">개인 작업 관리</span></span> : null}
             </button>
             {!compactWindow ? <button type="button" onClick={toggleMode}
               className="ui-icon-button ui-icon-button--neutral h-7 w-7 shrink-0"
@@ -151,7 +151,7 @@ export function Sidebar({ activeView, onChangeView, onSearch }: SidebarProps) {
             <div className="space-y-4">
               {navGroups.map((group, index) => (
                 <section key={group.label} className={!showExpandedContent && index > 0 ? "border-t border-ui-divider pt-3" : ""}>
-                  {showExpandedContent ? <p className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide text-ink-500">{group.label}</p> : null}
+                  {showExpandedContent ? <p className="mb-1.5 px-2.5 text-xs font-medium tracking-wide text-ink-500">{group.label}</p> : null}
                   <div className="space-y-0.5">{group.items.map(renderDesktopItem)}</div>
                 </section>
               ))}

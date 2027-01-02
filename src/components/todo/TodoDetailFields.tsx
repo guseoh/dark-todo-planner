@@ -63,20 +63,20 @@ export function TodoDetailFields({
   );
   if (compact) {
     return (
-      <div className={`todo-composer-details todo-composer-details--compact ${hideDueDate ? "todo-composer-details--memo-only" : ""}`} role="group" aria-label="Todo 상세 옵션">
+      <div className={`todo-composer-details todo-composer-details--compact ${hideDueDate ? "todo-composer-details--memo-only" : ""}`} role="group" aria-label="할 일 상세 옵션">
         {!hideDueDate ? <label className="todo-composer-details__field todo-composer-details__field--due">마감일
           <input className="field" type="date" value={dueDate} onChange={(event) => onDueDateChange(event.target.value)} />
         </label> : null}
         {estimateField}
         <label className="todo-composer-details__field todo-composer-details__field--memo">메모
-          <textarea className="field" rows={1} value={memo} maxLength={2000} aria-label="Todo 메모"
+          <textarea className="field" rows={1} value={memo} maxLength={2000} aria-label="할 일 메모"
             placeholder="필요한 내용만 간단히 기록하세요" onChange={(event) => onMemoChange(event.target.value)} />
         </label>
       </div>
     );
   }
   return (
-    <div className="todo-composer-details" role="group" aria-label="Todo 상세 옵션">
+    <div className="todo-composer-details" role="group" aria-label="할 일 상세 옵션">
       <fieldset className="todo-composer-details__group">
         <legend className="todo-composer-details__legend">일정</legend>
         <div className="todo-composer-details__grid">
@@ -124,7 +124,7 @@ export function TodoDetailFields({
       </fieldset>
       <fieldset className="todo-composer-details__group todo-composer-details__group--memo">
         <legend className="todo-composer-details__legend">메모</legend>
-        <MarkdownEditor value={memo} onChange={onMemoChange} aria-label="Todo 메모" placeholder="필요한 내용만 간단히 기록하세요" />
+        <MarkdownEditor value={memo} onChange={onMemoChange} aria-label="할 일 메모" placeholder="필요한 내용만 간단히 기록하세요" />
       </fieldset>
     </div>
   );

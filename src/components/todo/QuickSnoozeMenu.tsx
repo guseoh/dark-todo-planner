@@ -67,13 +67,13 @@ export function QuickSnoozeMenu({ todo, triggerLabel }: { todo: Todo; triggerLab
       </button>
       {open ? (
         <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-ui-divider bg-ui-elevated p-1.5 shadow-xl">
-          <p className="px-2 py-1 text-[10px] font-semibold tracking-wide text-ui-muted">빠른 미루기</p>
+          <p className="px-2 py-1 text-xs font-semibold tracking-wide text-ui-muted">빠른 미루기</p>
           <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.tomorrow })}>내일 <span className="float-right font-normal tabular-nums text-ui-muted">{dates.tomorrow.slice(5)}</span></button>
           <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.inThreeDays })}>3일 뒤 <span className="float-right font-normal tabular-nums text-ui-muted">{dates.inThreeDays.slice(5)}</span></button>
           <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "DATE", date: dates.nextMonday })}>다음 주 월요일 <span className="float-right font-normal tabular-nums text-ui-muted">{dates.nextMonday.slice(5)}</span></button>
           <button type="button" role="menuitem" className={itemClass} disabled={saving} onClick={() => void apply({ type: "SOMEDAY" })}>언젠가로 보내기</button>
           <div className="my-1 border-t border-ui-divider" />
-          <label className="block px-2 py-1 text-[10px] font-medium text-ui-muted">날짜 선택</label>
+          <label className="block px-2 py-1 text-xs font-medium text-ui-muted">날짜 선택</label>
           <div className="flex gap-1.5 px-1 pb-1">
             <input className="field min-h-8 py-1 text-xs" type="date" min={dates.tomorrow} value={customDate} onChange={(event) => setCustomDate(event.target.value)} />
             <button type="button" className="btn-secondary min-h-8 shrink-0 px-2 py-1 text-xs" disabled={!customDate || saving} onClick={() => void apply({ type: "DATE", date: customDate })}>

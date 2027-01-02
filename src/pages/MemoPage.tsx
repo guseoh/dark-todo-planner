@@ -363,21 +363,21 @@ function MemoForm({ initial, submitLabel, onSubmit, onSaveLinks, onRetryCreatedM
           <span className="inline-flex items-center gap-2"><Link2 size={14} className="text-accent-300" />연결 추가</span>
         </summary>
         <div className="mt-3 space-y-2">
-          <input className="field" value={linkQuery} onChange={(event) => setLinkQuery(event.target.value)} placeholder="연결할 Todo 또는 프로젝트 검색" />
+          <input className="field" value={linkQuery} onChange={(event) => setLinkQuery(event.target.value)} placeholder="연결할 할 일 또는 프로젝트 검색" />
           <div className="grid gap-2 md:grid-cols-2">
             <div>
-              <p className="mb-1.5 text-[11px] font-bold text-ink-500">Todo</p>
+              <p className="mb-1.5 text-xs font-bold text-ink-500">Todo</p>
               <div className="max-h-40 space-y-1 overflow-y-auto rounded-md bg-ink-950/45 p-1.5">
                 {visibleTodos.length ? visibleTodos.map((todo) => (
                   <label key={todo.id} className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-xs text-ink-300 hover:bg-ink-800/70">
                     <input type="checkbox" checked={todoIds.includes(todo.id)} disabled={isSubmitting} onChange={() => setTodoIds((current) => toggleId(current, todo.id))} className="mt-0.5 h-4 w-4 accent-accent-500" />
                     <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-200">{todo.title}</span><span className="text-ink-500">{todo.date === "9999-12-31" ? planningStateLabels[todo.planningState] : todo.date}</span></span>
                   </label>
-                )) : <p className="px-2 py-3 text-center text-xs text-ink-600">연결할 Todo가 없습니다.</p>}
+                )) : <p className="px-2 py-3 text-center text-xs text-ink-600">연결할 할 일이 없습니다.</p>}
               </div>
             </div>
             <div>
-              <p className="mb-1.5 text-[11px] font-bold text-ink-500">프로젝트</p>
+              <p className="mb-1.5 text-xs font-bold text-ink-500">프로젝트</p>
               <div className="max-h-40 space-y-1 overflow-y-auto rounded-md bg-ink-950/45 p-1.5">
                 {visibleProjects.length ? visibleProjects.map((project) => (
                   <label key={project.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink-300 hover:bg-ink-800/70">
@@ -471,7 +471,7 @@ const MemoCard = memo(function MemoCard({ memo, selected, colorPreview, onSelect
                 {memo.pinned ? "고정 해제" : "메모 고정"}
               </button>
               <button type="button" onClick={() => { closeActions(); void onCreateTodo(memo); }}>
-                <ListPlus size={15} aria-hidden="true" />Todo로 만들기
+                <ListPlus size={15} aria-hidden="true" />할 일로 만들기
               </button>
               <div className="memo-actions__separator" role="separator" />
               <button type="button" className="memo-actions__danger" onClick={confirmDelete}>
@@ -494,7 +494,7 @@ const MemoCard = memo(function MemoCard({ memo, selected, colorPreview, onSelect
         ) : null}
         {checklistTitles.length ? (
           <button type="button" className="memo-note__checklist-action" onClick={() => void onCreateChecklistTodos(memo, checklistTitles)}>
-            <ListPlus size={13} aria-hidden="true" />체크리스트 {checklistTitles.length}개를 Todo로
+            <ListPlus size={13} aria-hidden="true" />체크리스트 {checklistTitles.length}개를 할 일로
           </button>
         ) : null}
       </div>
@@ -618,7 +618,7 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
     const title = memoDisplayTitle(memo);
     const todo = await onAddTodo({ title, memo: memo.content, date: todayKey() });
     if (todo) await onUpdateLinks(memo.id, { todoIds: Array.from(new Set([...memo.todoIds, todo.id])), projectIds: memo.projectIds });
-    setConversionMessage(todo ? `“${title}” Todo를 만들고 메모와 연결했습니다.` : "Todo를 만들지 못했습니다.");
+    setConversionMessage(todo ? `“${title}” 할 일을 만들고 메모와 연결했습니다.` : "할 일을 만들지 못했습니다.");
   }, [onAddTodo, onUpdateLinks]);
 
   const createChecklistTodos = useCallback(async (memo: Memo, titles: string[]) => {
@@ -629,7 +629,7 @@ export function MemoPage({ memos, todos, projects, focusedMemoId, onSearchTarget
       if (todo) createdIds.push(todo.id);
     }
     if (createdIds.length) await onUpdateLinks(memo.id, { todoIds: Array.from(new Set([...memo.todoIds, ...createdIds])), projectIds: memo.projectIds });
-    setConversionMessage(`${createdIds.length}/${titles.length}개 Todo를 만들고 메모와 연결했습니다.`);
+    setConversionMessage(`${createdIds.length}/${titles.length}개 할 일을 만들고 메모와 연결했습니다.`);
   }, [onAddTodo, onUpdateLinks]);
 
   const renderCard = (note: Memo) => <MemoCard key={note.id} memo={note}

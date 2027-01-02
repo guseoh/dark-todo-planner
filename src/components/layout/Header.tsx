@@ -51,7 +51,7 @@ export function Header({ storageStatus = "server", onLogout, onQuickAdd, onSearc
             </Button>
           ) : null}
           {showQuickAdd ? (
-            <Button variant="secondary" className="app-quick-add-button" onClick={onQuickAdd} title="빠른 Todo 추가 (Ctrl+Shift+K)" aria-label="빠른 추가">
+            <Button variant="secondary" className="app-quick-add-button" onClick={onQuickAdd} title="빠른 할 일 추가 (Ctrl+Shift+K)" aria-label="빠른 추가">
               <Plus size={15} aria-hidden="true" />
               <span className="hidden sm:inline">빠른 추가</span>
             </Button>

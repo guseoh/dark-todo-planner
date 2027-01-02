@@ -69,7 +69,7 @@ export function ProjectDecisionLog({ projectId, archived, decisions, onAdd, onDe
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="font-bold text-ink-100">{item.title}</h4>
-                  <span className="text-[11px] text-ink-500">{item.decidedAt}</span>
+                  <span className="text-xs text-ink-500">{item.decidedAt}</span>
                 </div>
                 <p className="mt-2 text-sm text-ink-200">{item.decision}</p>
                 {item.rationale ? <p className="mt-2 text-xs text-ink-500">근거: {item.rationale}</p> : null}

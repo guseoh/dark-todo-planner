@@ -15,6 +15,9 @@ import { usePassedReminders } from "./hooks/usePassedReminders";
 import { Sidebar, type AppView } from "./components/layout/Sidebar";
 import { DayCloseModal, type DayCloseDecision } from "./components/today/DayCloseModal";
 import { TodoForm } from "./components/todo/TodoForm";
+import { IdleTimePrompt } from "./components/timer/IdleTimePrompt";
+import { api } from "./lib/api/client";
+import { describeEstimateResult } from "./lib/estimate";
 import { TimeTrackingContext, useTimeTrackingController } from "./components/timer/TimeTrackingContext";
 import { DesktopNotifications } from "./components/timer/DesktopNotifications";
 import { TodoQuickActionsProvider, type TodoSnoozeTarget } from "./components/todo/TodoQuickActionsContext";
@@ -261,6 +264,18 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
     scheduleTodoUndoExpiry();
   }, [scheduleTodoUndoExpiry]);
 
+  /** Adds "estimate vs. measured" to the message of a Todo that was just completed, if it is still shown. */
+  const reportEstimate = async (todo: Todo, stopping?: Promise<unknown>) => {
+    if (!todo.estimateMinutes) return;
+    try {
+      await stopping;
+      const { minutes } = await api<{ minutes: number }>(`/api/time-summary/todos/${todo.id}`);
+      const result = describeEstimateResult(todo.estimateMinutes, minutes);
+      if (result) setPendingTodoUndo((current) => current?.changes.length === 1 && current.changes[0].id === todo.id && ["completed", "workflowStatus"].some((key) => key in current.changes[0].updates)
+        ? { ...current, message: `“${todo.title}” 완료 · ${result}` } : current);
+    } catch { /* The comparison is extra; completing the Todo already succeeded. */ }
+  };
+
   const navigateToView = (view: AppView, mode: CalendarMode = "month", projectId = "") => {
     const target = viewHash(view, mode) + (view === "all" && projectId ? `?project=${encodeURIComponent(projectId)}`
       : view === "calendar" && calendarDate ? `?date=${calendarDate}` : "");
@@ -321,8 +336,9 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
     const toggled = await planner.toggleTodo(id);
     if (!toggled) return false;
     // Finishing the Todo that is being timed ends its measurement.
-    if (completed && activeTimer?.todoId === id) void stopTimer();
+    const stopping = completed && activeTimer?.todoId === id ? stopTimer() : undefined;
     registerTodoUndo([{ id, updates: { completed: before.completed, workflowStatus: before.workflowStatus } }], completed ? `“${before.title}”을 완료 처리했습니다.` : `“${before.title}”을 미완료로 되돌렸습니다.`);
+    if (completed) void reportEstimate(before, stopping);
     return true;
   };
 
@@ -340,6 +356,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
         ? `“${before.title}”의 상태를 변경했습니다.`
         : `“${before.title}”의 작업 정보를 변경했습니다.`;
     registerTodoUndo([{ id, updates: Object.fromEntries(changedKeys.map((key) => [key, beforeRecord[key]])) }], message);
+    if (!before.completed && updated.completed) void reportEstimate(updated);
     return updated;
   };
 
@@ -426,12 +443,13 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
         : await planner.updateTodo(todo.id, { planningState: "SOMEDAY" });
       if (!updated) failed += 1;
     }
-    return failed ? { ok: false, message: `${failed}개 Todo를 반영하지 못했습니다. 남은 항목을 확인한 뒤 다시 시도해주세요.` } : { ok: true };
+    return failed ? { ok: false, message: `${failed}개 할 일을 반영하지 못했습니다. 남은 항목을 확인한 뒤 다시 시도해주세요.` } : { ok: true };
   };
 
   return (
     <TimeTrackingContext.Provider value={timeTracking}>
-    <DesktopNotifications />
+    <DesktopNotifications todos={planner.allTodos} />
+    <IdleTimePrompt timer={timeTracking} />
     <TodoQuickActionsProvider updateTodo={updateTodoWithUndo} addTodo={planner.addTodo} snoozeTodo={snoozeTodo} projects={planner.projects} categories={planner.categories}>
       <div className="min-h-screen pb-20 sm:pb-0">
         <Header storageStatus={planner.connectionError ? "offline" : "server"} onLogout={onLogout} onQuickAdd={openQuickAdd} onSearch={openSearch} activeView={activeView}
@@ -459,8 +477,8 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
         {showCommandPalette ? <CommandPalette onClose={() => setShowCommandPalette(false)} onNavigate={changeView} onQuickAdd={openQuickAdd} onNewMemo={() => { setSearchMemoId("__new_memo__"); setSearchTodoId(null); setSearchProjectId(null); navigateToView("memo"); }} onWeek={() => navigateToView("calendar", "week")} onStartTodo={timeTracking.busy || timeTracking.active ? undefined : (id) => { void timeTracking.start(id); }} onDayClose={() => setShowDayClose(true)} onStopTimer={timeTracking.active && !timeTracking.busy ? () => { void timeTracking.stop(); } : undefined} onOpenItem={openSearchResult} todos={planner.allTodos} memos={planner.memos} projects={planner.projects} /> : null}
 
         {showQuickAdd ? (
-          <Modal title="빠른 Todo 추가" description="Ctrl+Shift+K · 다음주 금요일 · 오후 3시 · 30분 · !high · @프로젝트 · +카테고리 · due:내일 같은 빠른 문법을 사용할 수 있습니다." onClose={() => setShowQuickAdd(false)}>
-            <TodoForm compact submitLabel="Todo 추가" categories={planner.categories} projects={planner.activeProjects} onAdd={async (input) => { const created = await planner.addTodo(input); if (created) setShowQuickAdd(false); return created; }} />
+          <Modal title="빠른 할 일 추가" description="Ctrl+Shift+K · 다음주 금요일 · 오후 3시 · 30분 · !high · @프로젝트 · +카테고리 · due:내일 같은 빠른 문법을 사용할 수 있습니다." onClose={() => setShowQuickAdd(false)}>
+            <TodoForm compact submitLabel="할 일 추가" categories={planner.categories} projects={planner.activeProjects} onAdd={async (input) => { const created = await planner.addTodo(input); if (created) setShowQuickAdd(false); return created; }} />
           </Modal>
         ) : null}
 

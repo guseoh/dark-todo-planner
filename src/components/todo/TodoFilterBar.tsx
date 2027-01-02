@@ -166,7 +166,7 @@ export function TodoFilterBar({ filters, onChange, categories = [], projects = [
           </select>
           
           <select className="field h-9 min-h-9 w-full py-1 sm:w-44" value={filters.planningState || "ALL"} onChange={(event) => changeFilters({ ...filters, planningState: event.target.value as TodoFilters["planningState"] })} aria-label="계획 상태 필터">
-            <option value="ALL">모든 계획 상태</option><option value="INBOX">미계획 (기존 Todo)</option><option value="SCHEDULED">일정</option><option value="SOMEDAY">언젠가</option><option value="WAITING">대기</option>
+            <option value="ALL">모든 계획 상태</option><option value="INBOX">미계획 (기존 할 일)</option><option value="SCHEDULED">일정</option><option value="SOMEDAY">언젠가</option><option value="WAITING">대기</option>
           </select>
           <select className="field h-9 min-h-9 w-full py-1 sm:w-44" value={filters.workflowStatus} onChange={(event) => changeFilters({ ...filters, workflowStatus: event.target.value as "ALL" | TodoWorkflowStatus })} aria-label="작업 상태 필터">
             <option value="ALL">모든 작업 상태</option>{(["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const).map((status) => <option key={status} value={status}>{workflowStatusLabels[status]}</option>)}

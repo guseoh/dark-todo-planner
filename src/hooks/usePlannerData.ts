@@ -169,7 +169,7 @@ export function usePlannerData() {
       const todoIds = todosState.allTodos.filter((todo) => todo.categoryId === id).map((todo) => todo.id);
       if (todoIds.length) {
         const movedToTrash = await todosState.deleteTodos(todoIds);
-        if (!movedToTrash) throw new Error("카테고리의 Todo를 휴지통으로 이동하지 못했습니다.");
+        if (!movedToTrash) throw new Error("카테고리의 할 일을 휴지통으로 이동하지 못했습니다.");
       }
       await categoriesState.deleteCategory(id, "moveTodos");
       todosState.removeCategoryFromTodos(id, "deleteTodos");

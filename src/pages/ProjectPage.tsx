@@ -404,7 +404,7 @@ export function ProjectPage({
                   <input className="field mt-1" aria-label="직접 색상 입력" placeholder="자동 색상" value={projectColor} onChange={(event) => setProjectColor(event.target.value)} maxLength={20} />
                 </fieldset>
                 <fieldset className="min-w-0 text-xs font-semibold text-ink-400"><legend>아이콘</legend><IconPicker value={projectIcon} onChange={setProjectIcon} color={getEntityColor({ ...selected, color: projectColor }, projects)} name={projectName} /></fieldset>
-                <label className="text-xs font-semibold text-ink-400">기본 카테고리<SelectField wrapperClassName="mt-1.5 w-full" value={projectCategory} onChange={event => setProjectCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</SelectField><span className="mt-1 block text-ui-muted">새 Todo에만 적용됩니다. 기존 작업은 유지합니다.</span></label>
+                <label className="text-xs font-semibold text-ink-400">기본 카테고리<SelectField wrapperClassName="mt-1.5 w-full" value={projectCategory} onChange={event => setProjectCategory(event.target.value)}><option value="">없음</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</SelectField><span className="mt-1 block text-ui-muted">새 할 일에만 적용됩니다. 기존 작업은 유지합니다.</span></label>
                 <label className="text-xs font-semibold text-ink-400">시작일<input className="field mt-1.5" type="date" value={projectStartDate} onChange={(event) => setProjectStartDate(event.target.value)} /></label>
                 <label className="text-xs font-semibold text-ink-400 lg:col-span-2">설명<textarea className="field mt-1.5 min-h-24 resize-y" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} maxLength={1000} placeholder="프로젝트의 목표와 범위를 짧게 기록하세요." /></label>
                 <div className="flex justify-end gap-2 lg:col-span-2">
@@ -458,7 +458,7 @@ export function ProjectPage({
           {projectDialog === "milestones" ? <Modal title="마일스톤 관리" onClose={() => { setMilestoneEdit(null); setProjectDialog(null); }}><section className="py-2">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2"><Target size={17} className="text-accent-300" /><h3 className="font-bold text-ink-100">마일스톤</h3></div>
-              {projectTodos.length ? <span className="text-xs text-ink-400">미지정 Todo {unassignedMilestoneTodos}개</span> : null}
+              {projectTodos.length ? <span className="text-xs text-ink-400">미지정 할 일 {unassignedMilestoneTodos}개</span> : null}
             </div>
 
             {!selected.archived ? (
@@ -483,11 +483,11 @@ export function ProjectPage({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className={`min-w-0 truncate text-sm font-semibold ${milestone.status === "DONE" ? "text-ink-500 line-through" : "text-ink-100"}`}>{milestone.title}</p>
-                          <span className="text-[11px] font-semibold text-ink-400">{milestoneCompleted}/{milestoneTodos.length} · {milestoneProgress}%</span>
+                          <span className="text-xs font-semibold text-ink-400">{milestoneCompleted}/{milestoneTodos.length} · {milestoneProgress}%</span>
                         </div>
                         <div className="mt-1 flex flex-wrap gap-2 text-xs text-ink-400">
                           {milestone.targetDate ? <span>일정 {milestone.targetDate}</span> : null}
-                          <span>Todo {milestoneTodos.length}개</span>
+                          <span>할 일 {milestoneTodos.length}개</span>
                         </div>
                       </div>
                       <button type="button" disabled={selected.archived || savingMilestone} className="icon-btn h-9 w-9 shrink-0" onClick={() => setMilestoneEdit({ id: milestone.id, title: milestone.title, targetDate: milestone.targetDate || "" })} aria-label="마일스톤 수정"><Pencil size={14} /></button>
@@ -514,7 +514,7 @@ export function ProjectPage({
                           </div>
                         ))}
                       </div>
-                    ) : <p className="mt-3 border-t border-ink-800/70 pt-2.5 text-xs text-ink-600">연결된 Todo가 없습니다.</p>}
+                    ) : <p className="mt-3 border-t border-ink-800/70 pt-2.5 text-xs text-ink-600">연결된 할 일이 없습니다.</p>}
                   </div>
                 );
               }) : <p className="py-4 text-center text-sm text-ink-500">아직 마일스톤이 없습니다.</p>}
@@ -588,7 +588,7 @@ export function ProjectPage({
       <ConfirmDialog
         open={confirmDeleteProject && Boolean(selected)}
         title="프로젝트 삭제"
-        description={selected ? `"${selected.name}" 프로젝트를 삭제할까요? 연결된 Todo는 유지되지만 프로젝트 연결이 해제되며, 마일스톤과 의사결정 기록은 함께 삭제됩니다.` : ""}
+        description={selected ? `"${selected.name}" 프로젝트를 삭제할까요? 연결된 할 일은 유지되지만 프로젝트 연결이 해제되며, 마일스톤과 의사결정 기록은 함께 삭제됩니다.` : ""}
         confirmLabel="프로젝트 삭제"
         tone="danger"
         busy={deletingProject}
@@ -599,7 +599,7 @@ export function ProjectPage({
       <ConfirmDialog
         open={Boolean(pendingDeleteMilestoneId)}
         title="마일스톤 삭제"
-        description="마일스톤을 삭제할까요? 연결된 Todo의 마일스톤 지정만 해제되며 할 일은 유지됩니다."
+        description="마일스톤을 삭제할까요? 연결된 할 일의 마일스톤 지정만 해제되며 할 일은 유지됩니다."
         confirmLabel="마일스톤 삭제"
         tone="danger"
         onConfirm={async () => {

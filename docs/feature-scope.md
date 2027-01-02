@@ -16,6 +16,11 @@
 | 설정 | 메뉴 `settings` | Routine, PWA, ICS, JSON 백업·복원, Discord 일괄 설정 유지 |
 | 시간 측정 | `TimeTrackingContext`, `HeaderTimer`, `DayTimeline`, `WeeklyTimetable`, `worker/routes/timeTracking.ts` | Todo의 ▶ 버튼(또는 S)으로 측정을 시작하면 그 Todo의 카테고리로 시간이 쌓인다. Todo 없이 카테고리(Today 카테고리 탭의 측정 버튼)나 프로젝트(프로젝트 헤더 측정 버튼) 전체를 측정할 수도 있고, 헤더의 "측정" 메뉴에서 바로 고를 수 있다(`POST /api/timer/start`가 `todoId`, `categoryId`, `projectId`를 받는다). 진행 중 타이머는 `active_timers` 한 행, 끝난 기록은 `focus_sessions`(FOCUS)에 새벽 3시(KST) 경계로 나눠 저장한다. 하루 타임라인과 주간 캘린더에서 계획과 실제를 함께 본다. 포모도로는 제공하지 않는다. |
 | 하루 회고 | `DayCloseModal`, `worker/routes/reflections.ts` | `오늘 정리`(할 일이 없으면 `하루 회고`)에서 완료 수·측정 시간을 보고 한 줄 회고를 남긴다. 기존 `reflections`(DAILY)에 저장하고 하루 타임라인에도 표시한다. |
+| 자리 비움 확인 | `IdleTimePrompt`, `src/lib/idleTime.ts`, `desktop_idle_seconds` | 기본 꺼짐. 측정 중 10분 이상 입력이 없다가 돌아오면 `빼고 계속 / 그때 끝내기 / 그대로`를 묻는다. 마지막 입력 시각만 읽고 기록을 자동으로 고치지 않는다. |
+| 주간 리뷰 | `WeeklyReviewModal`, `worker/routes/weeklyReviews.ts` | 주간 캘린더의 `주간 리뷰`. 완료·남은 일·계획·측정을 보고, 남은 일을 다음 주로 옮기고, 적은 줄을 다음 주 목표로 만든다. 기존 `weekly_reviews` 테이블을 쓰며 옛 `lessons` 값은 건드리지 않는다. |
+| 루틴 반복 | `RoutinePanel`, `worker/routineSchedule.ts` | 매주·격주·매월(짧은 달은 말일)과 일시 정지. 일시 정지는 자동 실행만 멈추며, 멈춘 동안의 할 일을 나중에 몰아서 만들지 않는다. |
+| 외부 캘린더 | `ExternalCalendarCard`, `useExternalEvents`, `worker/externalCalendar.ts` | iCal 주소(최대 5개)를 주간 시간표에 읽기 전용으로 겹친다. 주소는 `SESSION_SECRET`에서 만든 키로 암호화하며, 이 값을 바꾸면 다시 등록해야 한다. 일정은 서버나 디스크에 저장하지 않는다. |
+| AI 도구 연결 | `ApiTokenCard`, `worker/routes/mcp.ts`, `worker/mcpProtocol.ts` | `/api/mcp`에서 오늘 할 일 읽기와 추가만 제공한다. 토큰은 이 경로에서만 통하고, 만료되며, 폐기할 수 있다. 수정·삭제는 제공하지 않는다. |
 | Todo 오프라인 큐 | `src/lib/offlineTodoQueue.ts`, `/api/offline/todos/:id` | 부분 오프라인 동기화 유지; 전체 오프라인 앱이라고 소개하지 않음 |
 
 공통 API는 `worker/index.ts`에서 등록된 Todo, 프로젝트, 메모, 캘린더, 설정, Routine, 낙서장, 휴지통, 백업 라우트입니다.
@@ -26,13 +31,15 @@
 
 | 영역 | 정리 내용 | 남겨 둔 것 |
 | --- | --- | --- |
-| 계획·주간 리뷰·저장된 보기·템플릿 | `PlanningHubPage`, `PlanningPage`, `usePlanning`, 미등록 `planningRoutes` 삭제 | `/api/daily-plans`(오늘의 집중 순서), `weekly_reviews`·`saved_views`·`task_templates` 테이블과 백업 |
+| 계획·주간 리뷰·저장된 보기·템플릿 | `PlanningHubPage`, `PlanningPage`, `usePlanning`, 미등록 `planningRoutes` 삭제 | `/api/daily-plans`(오늘의 집중 순서), `weekly_reviews`(2027-01-02에 주간 리뷰로 다시 사용)·`saved_views`·`task_templates` 테이블과 백업 |
 | Focus Timer(포모도로) | `TimePlanningPanel`, `useTimePlanning`, 미등록 `timeRoutes`(`/focus-sessions`, `/timer-settings`) 삭제 | `timer_settings` 테이블과 백업. `focus_sessions`는 시간 측정이 재사용 |
 | Insights | `InsightsPage`, `lib/insights` 삭제 | - |
 | 미사용 컴포넌트·유틸 | `GoalCard`, `TodoList`, `TodoItem`, `TodoDeleteNoticeModal`, `SmartViewSidebarSection`, `SmartViewDirectPanel`, `lib/id`, `lib/storage`, `lib/storageKeys`, `lib/shareTarget`, 미사용 `types/*` 삭제 | - |
 | 개별 Todo 리마인더 | 사용 중(비활성 아님) | 할 일 편집 창에서 예약한다. Discord는 5분 Cron(`runDueTodoReminders`), Windows는 실행 중인 앱이 1분마다 확인해 표시한다. 전달이 확인되지 않은 지난 알림은 상단 종 메뉴에 최근 7일치를 모은다 |
 
-오늘의 집중 순서와 주간 캘린더 시간표에는 `/api/daily-plans`와 `/api/time-blocks`를 사용한다. 반복 할 일은 `4b5ea3d`에서 의도적으로 제거되어 다시 넣지 않았다.
+오늘의 집중 순서와 주간 캘린더 시간표에는 `/api/daily-plans`와 `/api/time-blocks`를 사용한다. 반복 할 일은 `4b5ea3d`에서 의도적으로 제거되어 다시 넣지 않았다. 격주·매월 반복은 루틴 안에서만 제공한다.
+
+외부 캘린더 주소와 연결 토큰은 JSON 백업에 넣지 않는다. 복원한 뒤에는 기존 등록이 그대로 남고, 새 D1에서는 다시 등록한다.
 
 ## 3. 레거시 API/자료 — 즉시 삭제하지 않음
 

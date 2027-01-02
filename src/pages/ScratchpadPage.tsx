@@ -594,7 +594,7 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
             </div> : null}
           </div> : null}
           {onAddTodo ? <div className="relative">
-            <button type="button" className={menuButtonClass} aria-expanded={openMenu === "todo"} disabled={editingUnavailable || creatingTodos} onClick={() => toggleMenu("todo")}>Todo로</button>
+            <button type="button" className={menuButtonClass} aria-expanded={openMenu === "todo"} disabled={editingUnavailable || creatingTodos} onClick={() => toggleMenu("todo")}>할 일로</button>
             {openMenu === "todo" ? <div className={menuPanelClass}>
               <button type="button" className={menuItemClass} onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpenMenu(null); createTodoFromSelection(); }}>선택 영역</button>
               <button type="button" className={menuItemClass} onClick={() => {
@@ -694,7 +694,7 @@ export function ScratchpadPage({ onCreateMemo, onOpenMemo, onAddTodo, onDeleteTo
         aria-label="낙서장 편집기"
       /> : <RichScratchpadEditor ref={richEditorRef} positionKey="scratchpad" onActiveFormatChange={setActiveFormat} markdown={content} onChange={applyContent} readOnly={Boolean(recoveryDraft) || saveState === "loading" || (!loadedRef.current && saveState === "error")} zoom={zoom} wrap={wrap} onShortcut={handleEditorKeyDown} /> }
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ui-divider bg-ui-canvas px-3 py-1.5 text-[11px] tabular-nums text-ui-muted">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ui-divider bg-ui-canvas px-3 py-1.5 text-xs tabular-nums text-ui-muted">
         <div className="flex min-w-0 items-center gap-3">
           <span className={saveState === "error" ? "text-danger" : saveState === "saved" ? "text-ui-muted" : "text-warning"}>{saveLabel}</span>
           {sourceMode && !sourcePreview ? <span className="hidden sm:inline">줄 {cursor.line}, 열 {cursor.column}</span> : null}

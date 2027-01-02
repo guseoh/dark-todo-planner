@@ -1,4 +1,5 @@
 import { WeeklyTimetable } from "./WeeklyTimetable";
+import { WeeklyReviewModal } from "./WeeklyReviewModal";
 import { UnscheduledCalendarTodos } from "./UnscheduledCalendarTodos";
 import type { Project } from "../../types/project";
 import { useEffect, useMemo, useState } from "react";
@@ -82,6 +83,7 @@ export function WeeklyView({
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [showReview, setShowReview] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
 
   const weekRate = calculateRate(weekTodos);
@@ -121,24 +123,24 @@ export function WeeklyView({
     Boolean(await onUpdate(todo.id, { date, planningState: "SCHEDULED" }));
 
   return (
-    <div className="weekly-workspace calendar-v4-week space-y-4">
+    <div className="weekly-workspace calendar-v4-week space-y-4 xl:space-y-0">
       <section className="calendar-v4-week-toolbar" aria-labelledby="week-summary-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span className="text-xs text-ui-secondary">{weekStart === currentWeek ? "이번 주" : "선택한 주"}</span>
-            <h3 id="week-summary-title" className="text-lg font-semibold text-ui-text">
-              {formatKoreanDate(weekStart, "M.d")} ~ {formatKoreanDate(weekEnd, "M.d")}
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 id="week-summary-title" className="text-base font-semibold text-ui-text">
+              {weekStart === currentWeek ? "이번 주" : "선택한 주"} {formatKoreanDate(weekStart, "M.d")} ~ {formatKoreanDate(weekEnd, "M.d")}
             </h3>
+            <p className="text-xs tabular-nums text-ui-secondary">
+              {weekActiveCount}개 미완료 · {formatCompletionRate(weekTodos.length, weekRate)} 완료
+            </p>
           </div>
           <div className="flex items-center gap-1.5" aria-label="주간 이동">
+            <button type="button" className="btn-secondary min-h-9 px-2 text-xs" onClick={() => setShowReview(true)}>주간 리뷰</button>
             <button type="button" className="icon-btn min-h-9 min-w-9" onClick={() => moveWeek(-1)} aria-label="이전 주"><ChevronLeft size={17} /></button>
             <button type="button" className="icon-btn min-h-9 min-w-9" onClick={() => moveWeek(1)} aria-label="다음 주"><ChevronRight size={17} /></button>
             <button type="button" className="btn-secondary min-h-9 px-2 text-xs" onClick={backToThisWeek}>오늘</button>
           </div>
         </div>
-        <p className="mt-2 text-xs tabular-nums text-ui-secondary">
-          {weekActiveCount}개 미완료 · {formatCompletionRate(weekTodos.length, weekRate)} 완료 · 주간 목표 {completedWeeklyGoals}/{weeklyGoals.length}
-        </p>
       </section>
       <section className="space-y-3 xl:hidden" aria-labelledby="week-days-title">
         <div className="flex items-end justify-between gap-3">
@@ -147,7 +149,7 @@ export function WeeklyView({
               <CalendarCheck2 size={17} className="text-accent-300" />
               <h3 id="week-days-title" className="text-sm font-bold text-ink-100">7일 흐름</h3>
             </div>
-            <p className="mt-1 text-[11px] text-ink-500">날짜를 선택하면 아래에서 해당 날짜의 할 일을 관리할 수 있습니다.</p>
+            <p className="mt-1 text-xs text-ink-500">날짜를 선택하면 아래에서 해당 날짜의 할 일을 관리할 수 있습니다.</p>
           </div>
         </div>
 
@@ -169,10 +171,10 @@ export function WeeklyView({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-xs font-bold ${selected ? "text-ink-100" : dayLabelTone(index)}`}>{formatKoreanDate(day, "E요일")}</span>
-                  {isToday ? <span className="border-b border-ui-focus text-[10px] font-medium text-ui-secondary">오늘</span> : null}
+                  {isToday ? <span className="border-b border-ui-focus text-xs font-medium text-ui-secondary">오늘</span> : null}
                 </div>
-                <p className="mt-0.5 text-[11px] tabular-nums text-ink-500">{formatKoreanDate(day, "M월 d일")}</p>
-                <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] tabular-nums">
+                <p className="mt-0.5 text-xs tabular-nums text-ink-500">{formatKoreanDate(day, "M월 d일")}</p>
+                <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums">
                   <span className={active ? "font-bold text-warning" : "text-ink-600"}>미완료 {active}</span>
                   <span className="text-ink-500">완료 {completed}</span>
 
@@ -211,7 +213,7 @@ export function WeeklyView({
             <InlineTodoAdd
               defaultDate={selectedDate}
               layout="inline"
-              placeholder="선택한 날짜에 Todo 추가"
+              placeholder="선택한 날짜에 할 일 추가"
               onAdd={onAdd}
               onCancel={() => setAddingDate(null)}
             />
@@ -235,8 +237,8 @@ export function WeeklyView({
             ))
           ) : (
             <div className="border-t border-ui-divider px-2 py-6 text-left">
-              <p className="text-sm font-semibold text-ink-400">미완료 Todo가 없습니다.</p>
-              <p className="mt-1 text-[11px] text-ink-600">다른 날짜를 선택하거나 새 Todo를 추가할 수 있습니다.</p>
+              <p className="text-sm font-semibold text-ink-400">미완료 할 일이 없습니다.</p>
+              <p className="mt-1 text-xs text-ink-600">다른 날짜를 선택하거나 새 할 일을 추가할 수 있습니다.</p>
             </div>
           )}
         </div>
@@ -296,8 +298,10 @@ export function WeeklyView({
         </div>
       </details>
 
+      {showReview ? <WeeklyReviewModal dates={weekDateKeys} todos={weekTodos} goals={goals} categories={categories}
+        onMoveTodo={schedule} onAddGoal={onAddGoal} onClose={() => setShowReview(false)} /> : null}
       {showTimeline ? (
-        <Modal title={`${formatKoreanDate(selectedDate, "M월 d일")} 하루 타임라인`} description="새벽 3시부터 다음 날 새벽 3시까지 측정한 시간을 카테고리별로 보여줍니다." size="lg" closeOnBackdrop onClose={() => setShowTimeline(false)}>
+        <Modal portal title={`${formatKoreanDate(selectedDate, "M월 d일")} 하루 타임라인`} description="새벽 3시부터 다음 날 새벽 3시까지 측정한 시간을 카테고리별로 보여줍니다." size="lg" closeOnBackdrop onClose={() => setShowTimeline(false)}>
           <DayTimeline date={selectedDate} categories={categories} todos={todos} />
         </Modal>
       ) : null}

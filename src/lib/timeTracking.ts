@@ -172,7 +172,7 @@ export function measuredTotals(entries: TimeEntry[], dateKeys: string[], dimensi
     const project = entry.projectId ? projectById.get(entry.projectId) : undefined;
     const name = dimension === "project"
       ? project?.name ?? (id ? "삭제된 프로젝트" : "프로젝트 미지정")
-      : id ? todoById.get(id)?.title ?? entry.title : "개별 Todo 미지정";
+      : id ? todoById.get(id)?.title ?? entry.title : "개별 할 일 미지정";
     const color = dimension === "project" && project ? getEntityColor(project, projects) : "var(--text-muted)";
     const previous = totals.get(key);
     if (previous) previous.ms += ms;

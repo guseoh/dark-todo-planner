@@ -20,9 +20,11 @@ import { getReminderPlannerDate, runDiscordIncompleteTodoReminder, runDueTodoRem
 import { runPlannerAutomations } from "./plannerAutomation";
 import { backupRoutes } from "./routes/backup";
 import { activityRoutes } from "./routes/activity";
+import { externalCalendarRoutes } from "./routes/externalCalendars";
 import { githubRepositoryRoutes } from "./routes/githubRepository";
 import { calendarRoutes } from "./routes/calendar";
 import { contentRoutes } from "./routes/content";
+import { MCP_PATH, mcpRoutes } from "./routes/mcp";
 import { offlineTodoRoutes } from "./routes/offlineTodos";
 import { dailyPlanRoutes } from "./routes/planning";
 import { projectDeleteRoutes } from "./routes/projectDelete";
@@ -39,6 +41,7 @@ import { todoCompletionRoutes } from "./routes/todoCompletion";
 import { todoRoutes } from "./routes/todos";
 import { todoWorkflowRoutes } from "./routes/todoWorkflow";
 import { trashRoutes } from "./routes/trash";
+import { weeklyReviewRoutes } from "./routes/weeklyReviews";
 import { workspacePreferenceRoutes } from "./routes/workspacePreferences";
 import {
   clientIdentifier,
@@ -66,11 +69,12 @@ app.use("/api/*", async (c, next) => {
 app.use("/api/*", preventApiCaching);
 app.use("/api/*", enforceSameOriginMutations);
 app.use("/api/*", async (c, next) => {
-  if (PUBLIC_API_PATHS.has(c.req.path) || (c.req.method === "GET" && /^\/api\/calendar\/feed\/[0-9a-f]{64}\.ics$/.test(c.req.path))) return next();
+  // The MCP endpoint checks its own limited token instead of the session.
+  if (c.req.path === MCP_PATH || PUBLIC_API_PATHS.has(c.req.path) || (c.req.method === "GET" && /^\/api\/calendar\/feed\/[0-9a-f]{64}\.ics$/.test(c.req.path))) return next();
   return requireAuth(c, next);
 });
 app.use("/api/*", async (c, next) => {
-  if (SAFE_METHODS.has(c.req.method) || isPublicApiPath(c.req.path)) return next();
+  if (SAFE_METHODS.has(c.req.method) || c.req.path === MCP_PATH || isPublicApiPath(c.req.path)) return next();
   const { success } = await c.env.MUTATION_RATE_LIMITER.limit({ key: c.get("userId") });
   if (!success) return tooManyRequests(c);
   return next();
@@ -180,6 +184,7 @@ app.route("/api", projectDeleteRoutes);
 app.route("/api", projectDuplicateRoutes);
 app.route("/api", contentRoutes);
 app.route("/api", calendarRoutes);
+app.route("/api", externalCalendarRoutes);
 app.route("/api", dailyPlanRoutes);
 app.route("/api", timeBlockRoutes);
 app.route("/api", timeTrackingRoutes);
@@ -188,7 +193,9 @@ app.route("/api", settingsRoutes);
 app.route("/api", routineRoutes);
 app.route("/api", scratchpadRoutes);
 app.route("/api", trashRoutes);
+app.route("/api", weeklyReviewRoutes);
 app.route("/api", workspacePreferenceRoutes);
+app.route("/api", mcpRoutes);
 app.route("/api", atomicBackupRoutes);
 app.route("/api", backupRoutes);
 

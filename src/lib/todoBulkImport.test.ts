@@ -18,7 +18,7 @@ const todo = (id: string, title: string, date: string, createdAt = "2026-08-20T0
 });
 
 describe("prepareOverdueBulkImport", () => {
-  it("오늘 이미 존재하는 중복 Todo는 건너뛴다", () => {
+  it("오늘 이미 존재하는 중복 할 일은 건너뛴다", () => {
     const overdue = [todo("old", "리뷰", "2026-08-22")];
     const today = [todo("today", " 리뷰 ", "2026-08-24")];
 
@@ -29,7 +29,7 @@ describe("prepareOverdueBulkImport", () => {
     });
   });
 
-  it("선택 항목끼리 중복이면 최신 Todo 하나만 bulk 대상으로 남긴다", () => {
+  it("선택 항목끼리 중복이면 최신 할 일 하나만 bulk 대상으로 남긴다", () => {
     const overdue = [
       todo("older", "테스트", "2026-08-20", "2026-08-20T00:00:00.000Z"),
       todo("newer", "테스트", "2026-08-23", "2026-08-23T00:00:00.000Z"),

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { api, jsonBody } from "../../lib/api/client";
-import { formatKoreanDate, todayKey } from "../../lib/date";
+import { formatKoreanDate, toDateKey, todayKey } from "../../lib/date";
 import { getEntityColor } from "../../lib/entityColor";
 import { plannedBlockRange } from "../../lib/estimate";
 import { DAY_START, TIME_BLOCKS_CHANGED, clock, shiftDate, toBlockFields } from "../../lib/timeBlock";
@@ -8,6 +8,7 @@ import {
   DAY_MINUTES, activeAsEntry, clockLabel, entryCategoryName, entryColor, formatDuration, intervalOnDay,
   plannerDayStart, totalMs, totalsByCategory, measuredTotals, type TimeDimension,
 } from "../../lib/timeTracking";
+import { useExternalEvents } from "../../hooks/useExternalEvents";
 import { useTimeEntries } from "../../hooks/useTimeEntries";
 import type { Project } from "../../types/project";
 import type { TimeBlock, TimeBlockInput } from "../../types/time";
@@ -55,6 +56,9 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
   const weekEnd = dates[6];
   const { entries, loaded, error: entriesError, create, update, remove } = useTimeEntries(weekStart, weekEnd);
   const [visible, setVisible] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
+  const [showTotals, setShowTotals] = useState(false);
+  const nowLineRef = useRef<HTMLSpanElement>(null);
+  const shownNow = useRef(false);
   const [dimension, setDimension] = useState<TimeDimension>("category");
   const [blocks, setBlocks] = useState<TimeBlock[]>([]);
   const [loadedWeek, setLoadedWeek] = useState("");
@@ -69,6 +73,9 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
   const [selection, setSelection] = useState<{ column: string; start: number; end: number } | null>(null);
   const today = todayKey(now);
   const weekBlocks = useMemo(() => loadedWeek === weekStart ? blocks.map(place).filter(({ column }) => dates.includes(column)) : [], [blocks, dates, loadedWeek, weekStart]);
+
+  const { events: externalEvents, failed: failedCalendars } = useExternalEvents(plannerDayStart(weekStart), plannerDayStart(shiftDate(weekEnd, 1)), visible);
+  const timedEvents = useMemo(() => externalEvents.filter((event) => !event.allDay), [externalEvents]);
 
   const active = timer?.active ?? null;
   const allEntries = useMemo(
@@ -87,8 +94,14 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
         if (part) { lo = Math.min(lo, part.start); hi = Math.max(hi, part.end); }
       }
     }
+    for (const event of timedEvents) {
+      for (const date of dates) {
+        const part = intervalOnDay(event.start.toISOString(), event.end.toISOString(), date);
+        if (part) { lo = Math.min(lo, part.start); hi = Math.max(hi, part.end); }
+      }
+    }
     return [Math.max(0, Math.floor(lo / 60)), Math.min(24, Math.ceil(hi / 60))] as [number, number];
-  }, [allEntries, dates, fullDay, weekBlocks]);
+  }, [allEntries, dates, fullDay, timedEvents, weekBlocks]);
   const winStart = startHour * 60; const winEnd = endHour * 60;
   const percent = (minutes: number) => minutes / (winEnd - winStart) * 100;
   const hours = Array.from({ length: endHour - startHour }, (_, index) => startHour + index);
@@ -119,6 +132,15 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
     const timerId = window.setInterval(() => setNow(new Date()), active ? 15_000 : 60_000);
     return () => { live = false; window.removeEventListener(TIME_BLOCKS_CHANGED, load); window.clearInterval(timerId); };
   }, [visible, weekStart, weekEnd, active]);
+
+  // Opening the current week brings the present moment into view once, and only if it is out of sight.
+  useEffect(() => {
+    const line = nowLineRef.current;
+    if (!visible || shownNow.current || !loaded || loadedWeek !== weekStart || !line) return;
+    shownNow.current = true;
+    const { top, bottom } = line.getBoundingClientRect();
+    if (top < 0 || bottom > window.innerHeight) line.scrollIntoView({ block: "center" });
+  }, [visible, loaded, loadedWeek, weekStart]);
 
   const toggleFullDay = () => {
     setFullDay((value) => {
@@ -206,32 +228,35 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
   const nowOffset = (now.getTime() - plannerDayStart(today).getTime()) / 60_000;
   return (
     <section className="calendar-week-timetable min-w-0" aria-label="주간 시간표" style={{ ["--time-rows" as string]: endHour - startHour }}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="min-w-0 text-xs text-ui-muted">
-          {hasActual ? "각 날짜의 왼쪽은 계획, 오른쪽 막대는 실제로 측정한 시간입니다." : "빈 곳을 드래그해 계획 블록을 만들고, 할 일의 ▶ 버튼으로 실제 시간을 측정합니다."}
-        </p>
-        <button type="button" className="btn-secondary text-xs" aria-pressed={fullDay} onClick={toggleFullDay}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-secondary text-xs" disabled={!loaded || Boolean(entriesError) || plannerDayStart(selectedDate).getTime() >= Date.now()} onClick={() => setEditingEntry("new")}>선택 날짜 기록 추가</button>
+        <span className="text-xs text-ui-muted">측정 <strong className="font-semibold text-ui-text">{entriesError ? "조회 실패" : !loaded ? "조회 중…" : formatDuration(totalMs(weekTotals))}</strong></span>
+        {loadedWeek === weekStart ? <span className="text-xs text-ui-muted">계획 {formatDuration(plannedMs)}{loaded && !entriesError && plannedMs > 0 ? ` · 실측/계획 ${Math.round(totalMs(weekTotals) / plannedMs * 100)}%` : ""}</span> : null}
+        {loaded && !entriesError && weekTotals.length ? (
+          <button type="button" className="btn-secondary text-xs" aria-expanded={showTotals} aria-controls="weekly-measured-totals" onClick={() => setShowTotals((value) => !value)}>분류별 {showTotals ? "접기" : "보기"}</button>
+        ) : null}
+        <button type="button" className="btn-secondary ml-auto text-xs" aria-pressed={fullDay} onClick={toggleFullDay}>
           {fullDay ? "업무 시간만 보기" : "하루 전체 보기"}
         </button>
       </div>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-secondary text-xs" disabled={!loaded || Boolean(entriesError) || plannerDayStart(selectedDate).getTime() >= Date.now()} onClick={() => setEditingEntry("new")}>선택 날짜 기록 추가</button>
-        <label className="text-xs text-ui-muted" htmlFor="weekly-measured-dimension">측정 시간</label>
-        <select id="weekly-measured-dimension" className="field min-h-8 w-auto py-1 text-xs" value={dimension} onChange={(event) => setDimension(event.target.value as TimeDimension)}>
-          <option value="category">카테고리별</option><option value="project">프로젝트별</option><option value="todo">Todo별</option>
-        </select>
-        <span className="text-xs font-semibold text-ui-text">{entriesError ? "조회 실패" : !loaded ? "조회 중…" : formatDuration(totalMs(weekTotals))}</span>
-        {loadedWeek === weekStart ? <span className="text-xs text-ui-muted">계획 {formatDuration(plannedMs)}{loaded && !entriesError && plannedMs > 0 ? ` · 실측/계획 ${Math.round(totalMs(weekTotals) / plannedMs * 100)}%` : ""}</span> : null}
-      </div>
-      {loaded && !entriesError && weekTotals.length ? (
-        <ul className="calendar-week-totals" aria-label="이번 주 측정 시간 분류">
-          {weekTotals.map((item) => (
-            <li key={item.key}><span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.name} {formatDuration(item.ms)}</li>
-          ))}
-        </ul>
+      {loaded && loadedWeek === weekStart && !hasActual && !weekBlocks.length ? (
+        <p className="mb-2 text-xs text-ui-muted">빈 곳을 드래그해 계획 블록을 만들고, 할 일의 ▶ 버튼으로 실제 시간을 측정합니다.</p>
+      ) : null}
+      {showTotals && loaded && !entriesError && weekTotals.length ? (
+        <div id="weekly-measured-totals" className="mb-2 flex flex-wrap items-center gap-2">
+          <select className="field min-h-8 w-auto py-1 text-xs" aria-label="측정 시간 분류 기준" value={dimension} onChange={(event) => setDimension(event.target.value as TimeDimension)}>
+            <option value="category">카테고리별</option><option value="project">프로젝트별</option><option value="todo">할 일별</option>
+          </select>
+          <ul className="calendar-week-totals" aria-label="이번 주 측정 시간 분류">
+            {weekTotals.map((item) => (
+              <li key={item.key}><span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.name} {formatDuration(item.ms)}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {entriesError ? <p role="alert" className="mb-2 text-xs text-danger">{entriesError}</p> : null}
       {error ? <p role="alert" className="mb-2 text-xs text-danger">{error}</p> : null}
+      {failedCalendars.length ? <p role="status" className="mb-2 text-xs text-ui-muted">{failedCalendars.join(", ")} 캘린더를 불러오지 못했습니다.</p> : null}
       <div className="calendar-time-grid" data-has-actual={hasActual}>
         <span aria-hidden="true" />
         {dates.map((date) => {
@@ -240,7 +265,7 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
             className="calendar-time-heading px-1 py-1.5 text-xs font-semibold" data-today={date === today}
             onClick={() => onSelect(date)}>
             <span className="block truncate">{formatKoreanDate(date, "E M/d")}</span>
-            <span className={`block truncate text-[11px] font-normal tabular-nums ${timer?.dailyGoalMinutes && total >= timer.dailyGoalMinutes * 60_000 ? "font-semibold text-success" : "text-ui-muted"}`}>{total ? formatDuration(total) : " "}</span>
+            <span className={`block truncate text-xs font-normal tabular-nums ${timer?.dailyGoalMinutes && total >= timer.dailyGoalMinutes * 60_000 ? "font-semibold text-success" : "text-ui-muted"}`}>{total ? formatDuration(total) : " "}</span>
           </button>;
         })}
         <span className="pt-1 text-xs text-ui-muted">종일</span>
@@ -255,6 +280,8 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
               const todo = todos.find(({ id }) => id === event.dataTransfer.getData("text/plain"));
               if (todo) void onSchedule(todo, date);
             }}>
+            {externalEvents.filter((event) => event.allDay && toDateKey(event.start) <= date && date < toDateKey(event.end)).map((event) => <p key={`${event.calendar.id}:${event.key}`}
+              className="calendar-external-day truncate" style={{ borderColor: event.calendar.color }} title={`${event.title} · ${event.calendar.name}`}>{event.title}</p>)}
             {[...scheduled, ...due].map((todo) => <button key={todo.id} type="button"
               className={`block w-full truncate rounded-sm px-1 text-left text-xs ${todo.completed ? "line-through text-ui-muted" : "text-ui-text"}`}
               title={todo.title} draggable onDragStart={(event) => {
@@ -287,6 +314,15 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
             void save({ title: dragged?.title ?? todo!.title, todoId: todo?.id ?? dragged?.todoId ?? undefined, completed: dragged?.completed,
               ...toBlockFields(date, range.start, range.end) }, dragged, todo);
           }}>
+          {timedEvents.map((event) => {
+            const part = intervalOnDay(event.start.toISOString(), event.end.toISOString(), date);
+            if (!part || part.end <= winStart || part.start >= winEnd) return null;
+            const start = Math.max(winStart, part.start); const end = Math.min(winEnd, part.end);
+            // Drawn under everything and without a drag handler, so blocks can still be planned on top.
+            return <div key={`${event.calendar.id}:${event.key}`} className="calendar-external-event" style={{
+              top: `${percent(start - winStart)}%`, height: `${percent(end - start)}%`, ["--event-color" as string]: event.calendar.color,
+            }} title={[event.title, `${clockLabel(part.start)}–${clockLabel(part.end)}`, event.location, event.calendar.name].filter(Boolean).join(" · ")}>{event.title}</div>;
+          })}
           {weekBlocks.filter(({ column, start, end }) => column === date && end > winStart && start < winEnd).map(({ block, start: rawStart, end: rawEnd }) => {
             const start = Math.max(winStart, rawStart);
             const end = Math.min(winEnd, rawEnd);
@@ -322,10 +358,10 @@ export function WeeklyTimetable({ dates, selectedDate, todos, projects, onSelect
           {selection?.column === date ? <span className="calendar-time-selection" style={{
             top: `${percent(selection.start - winStart)}%`, height: `${percent(selection.end - selection.start)}%`,
           }} /> : null}
-          {date === today && nowOffset >= winStart && nowOffset < winEnd ? <span className="calendar-now-line" style={{ top: `${percent(nowOffset - winStart)}%` }} /> : null}
+          {date === today && nowOffset >= winStart && nowOffset < winEnd ? <span ref={nowLineRef} className="calendar-now-line" style={{ top: `${percent(nowOffset - winStart)}%` }} /> : null}
         </div>)}
       </div>
-      {editingBlock ? <Modal title="시간 블록 수정" onClose={() => { if (!savingBlock) setEditingBlock(null); }}>
+      {editingBlock ? <Modal portal title="시간 블록 수정" onClose={() => { if (!savingBlock) setEditingBlock(null); }}>
         <form className="grid gap-3" onSubmit={async (event) => {
           event.preventDefault();
           if (savingBlock) return;

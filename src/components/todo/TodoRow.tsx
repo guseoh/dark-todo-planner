@@ -166,7 +166,7 @@ export function TodoRow({
           </div> : null}
         </button>
 
-        {!selectionMode && variant === "today" ? (
+        {!selectionMode ? (
           <div className="todo-row__actions flex shrink-0 items-center gap-0.5">
             <TimerToggleButton todo={todo} />
             <QuickSnoozeMenu todo={todo} />
@@ -184,21 +184,13 @@ export function TodoRow({
                   </button>
                 ) : null}
                 {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="todo-row__menu-action" aria-label={`"${todo.title}" 관련 링크 열기`}><ExternalLink size={14} />관련 링크</a> : null}
+                {todo.archived && onUnarchive ? <button type="button" className="todo-row__menu-action" onClick={() => { onUnarchive(todo.id); setMenuOpen(false); }} aria-label={`"${todo.title}" 보관 해제`}><RotateCcw size={14} />보관 해제</button> : null}
+                {!todo.archived && todo.completed && onArchive ? <button type="button" className="todo-row__menu-action" onClick={() => { onArchive(todo.id); setMenuOpen(false); }} aria-label={`"${todo.title}" 보관`}><Archive size={14} />보관</button> : null}
                 <button type="button" className="todo-row__menu-action ui-menu-action--danger text-danger hover:bg-danger/10" onClick={() => { handleDelete(); setMenuOpen(false); }} aria-label={`"${todo.title}" 휴지통으로 이동`} title="휴지통으로 이동">
                   <Trash2 size={14} />삭제
                 </button>
               </div>
             </details>
-          </div>
-        ) : !selectionMode ? (
-          <div className="todo-row__actions flex shrink-0 flex-wrap items-center justify-end gap-0.5">
-            <TimerToggleButton todo={todo} />
-            <QuickSnoozeMenu todo={todo} />
-            {todo.referenceUrl ? <a href={todo.referenceUrl} target="_blank" rel="noreferrer" onClick={openExternalLink} onAuxClick={openExternalLink} className="icon-btn h-8 w-8" aria-label={`"${todo.title}" 관련 링크 열기`} title={todo.referenceLabel || "관련 링크 열기"}><ExternalLink size={13} /></a> : null}
-            {todo.archived && onUnarchive ? <button type="button" className="icon-btn h-8 w-8" onClick={() => onUnarchive(todo.id)} aria-label={`"${todo.title}" 보관 해제`}><RotateCcw size={13} /></button> : null}
-            {!todo.archived && todo.completed && onArchive ? <button type="button" className="icon-btn h-8 w-8" onClick={() => onArchive(todo.id)} aria-label={`"${todo.title}" Todo 보관`}><Archive size={13} /></button> : null}
-            <button type="button" className="icon-btn h-8 w-8 hover:text-ui-text" onClick={() => onEdit(todo)} aria-label={`"${todo.title}" 수정`} title="상세 편집"><SquarePen size={13} /></button>
-            <button type="button" className="icon-btn h-8 w-8 hover:text-danger focus-visible:text-danger" onClick={handleDelete} aria-label={`"${todo.title}" 휴지통으로 이동`} title="휴지통으로 이동"><Trash2 size={13} /></button>
           </div>
         ) : null}
       </div>

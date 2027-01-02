@@ -33,6 +33,14 @@ export const formatMinutes = (minutes: number) => formatDuration(minutes * 60_00
  * One quiet line about today's estimated work, or null when nothing has an estimate yet.
  * Missing estimates are counted, not filled in, and the goal is only mentioned when the plan exceeds it.
  */
+/** One line after finishing a Todo. Nothing is claimed when either side is missing. */
+export function describeEstimateResult(estimateMinutes: number | undefined, measuredMinutes: number) {
+  if (!estimateMinutes || measuredMinutes <= 0) return "";
+  const difference = measuredMinutes - estimateMinutes;
+  const result = difference === 0 ? "예상과 같음" : `${formatMinutes(Math.abs(difference))} ${difference > 0 ? "더" : "덜"} 걸림`;
+  return `예상 ${formatMinutes(estimateMinutes)} · 실제 ${formatMinutes(measuredMinutes)} (${result})`;
+}
+
 export function describeWorkload(todos: readonly Pick<Todo, "completed" | "estimateMinutes">[], goalMinutes: number) {
   let total = 0;
   let remaining = 0;

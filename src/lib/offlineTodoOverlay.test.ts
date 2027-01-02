@@ -50,7 +50,7 @@ describe("offline snapshot reconciliation", () => {
   it("replays scheduling and project changes in order, including a created-then-trashed Todo", () => {
     const original = { ...base, projectId: "p-old", milestoneId: "m", parentTodoId: "parent" };
     const result = replayQueuedTodoMutations([original], [
-      queued("CREATE", "/api/offline/todos/client-1", { title: "삭제할 임시 Todo", date: base.date }, 1),
+      queued("CREATE", "/api/offline/todos/client-1", { title: "삭제할 임시 할 일", date: base.date }, 1),
       queued("BULK_UPDATE", "/api/todos/bulk-update", { ids: ["a"], action: { type: "PROJECT", value: null } }, 2),
       queued("BULK_UPDATE", "/api/todos/bulk-update", { ids: ["a"], action: { type: "DATE", value: "2026-10-11" } }, 3),
       queued("TRASH", "/api/todos/client-1/trash", undefined, 4),

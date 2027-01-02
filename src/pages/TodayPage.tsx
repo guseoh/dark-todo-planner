@@ -364,7 +364,7 @@ export function TodayPage({
               <button type="button" onClick={() => setPlanningOpen(true)}>검토하기</button>
             </div>
           ) : null}
-          <section className="today-task-section space-y-2.5" aria-label="오늘 Todo" data-density={compactRows ? "compact" : "comfortable"}>
+          <section className="today-task-section space-y-2.5" aria-label="오늘 할 일" data-density={compactRows ? "compact" : "comfortable"}>
             <div className="today-task-heading">
               <h3 className="text-[16px] font-semibold tracking-tight text-ui-text">오늘 할 일</h3>
               {activeTodos.length > 1 ? <span className="today-task-count tabular-nums">{activeTodos.length}개 남음</span> : null}
@@ -378,7 +378,7 @@ export function TodayPage({
               <div className="today-category-nav border-b border-ui-divider bg-ui-canvas py-1">
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1 overflow-x-auto pb-0.5">
-                    <div className="flex w-max gap-1.5 pr-2" aria-label="오늘 Todo 카테고리 필터">
+                    <div className="flex w-max gap-1.5 pr-2" aria-label="오늘 할 일 카테고리 필터">
                       <button type="button" className={`${categoryButtonClass} ${activeCategoryId === "all" ? activeCategoryButtonClass : idleCategoryButtonClass}`} onClick={() => setActiveCategoryId("all")} aria-pressed={activeCategoryId === "all"}>
                         전체 <span className="opacity-75">{todayTodos.length}</span>
                       </button>
@@ -443,7 +443,7 @@ export function TodayPage({
                     ) : null}
                   </div>
                 ) : (
-                  <p className={`border-t border-ink-700/35 px-1 py-5 text-sm ${activeCategoryId === "all" && !stats.todayActive ? "text-ink-200" : "text-ink-300"}`}>{activeCategoryId === "all" && !stats.todayActive ? "오늘의 할 일을 모두 완료했습니다." : "선택한 카테고리에 미완료 Todo가 없습니다."}</p>
+                  <p className={`border-t border-ink-700/35 px-1 py-5 text-sm ${activeCategoryId === "all" && !stats.todayActive ? "text-ink-200" : "text-ink-300"}`}>{activeCategoryId === "all" && !stats.todayActive ? "오늘의 할 일을 모두 완료했습니다." : "선택한 카테고리에 미완료 할 일이 없습니다."}</p>
                 )}
               </>
             ) : <div className="today-empty-state" role="status">

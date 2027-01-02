@@ -149,8 +149,8 @@ export function CategoryTodoGroup({
               ))
             ) : (
               <EmptyState
-                title={group.category ? "이 카테고리에 Todo가 없습니다." : "미분류 Todo가 없습니다."}
-                description={group.category ? "첫 번째 Todo를 추가해보세요." : "카테고리를 정하지 않은 Todo가 이곳에 표시됩니다."}
+                title={group.category ? "이 카테고리에 할 일이 없습니다." : "미분류 할 일이 없습니다."}
+                description={group.category ? "첫 번째 할 일을 추가해보세요." : "카테고리를 정하지 않은 할 일이 이곳에 표시됩니다."}
               />
             )}
 

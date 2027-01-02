@@ -129,7 +129,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
       });
       setDeleteNotice(targets.length + "개를 휴지통으로 이동했습니다. 휴지통에서 복원할 수 있습니다.");
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "선택한 Todo를 휴지통으로 이동하지 못했습니다.");
+      setDeleteError(error instanceof Error ? error.message : "선택한 할 일을 휴지통으로 이동하지 못했습니다.");
     } finally {
       setDeletingDate(null);
     }
@@ -198,7 +198,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
   return (
     <Modal
       title="지난 일정 정리"
-      description="필요한 작업을 선택해 오늘로 이동하거나 복사할 수 있습니다. 삭제한 Todo는 휴지통에서 복원할 수 있습니다."
+      description="필요한 작업을 선택해 오늘로 이동하거나 복사할 수 있습니다. 삭제한 할 일은 휴지통에서 복원할 수 있습니다."
       onClose={() => { if (!busy) onClose(); }}
       size="lg"
     >
@@ -226,7 +226,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
           <span className="overdue-review__hint">최근 날짜 2개만 기본으로 펼쳐집니다.</span>
         </div>
 
-        <div className="overdue-review__list" role="region" aria-label="날짜별 미처리 Todo 목록">
+        <div className="overdue-review__list" role="region" aria-label="날짜별 미처리 할 일 목록">
           {groupedTodos.map(([date, dateTodos]) => {
             const expanded = expandedDates.has(date);
             const selectedCount = dateTodos.filter((todo) => selectedIds.has(todo.id)).length;
@@ -236,7 +236,7 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
               <section key={date} className="overdue-review__date" aria-labelledby={"overdue-" + date}>
                 <div className="overdue-review__date-header">
                   <input type="checkbox" className="overdue-review__check"
-                    aria-label={dateLabel + " Todo 전체 선택"}
+                    aria-label={dateLabel + " 할 일 전체 선택"}
                     checked={allSelected}
                     ref={(input) => { if (input) input.indeterminate = selectedCount > 0 && !allSelected; }}
                     onChange={() => toggleDateSelection(dateTodos)} disabled={busy} />
@@ -249,8 +249,8 @@ export function OverdueTodoImportModal({ todos, onImport, onDeleteMany, onClose 
                   </button>
                   <button type="button" className="overdue-review__date-delete"
                     onClick={() => deleteDateTodos(date, dateTodos)}
-                    disabled={busy} aria-label={formatKoreanDate(date, "M월 d일") + " Todo 전체 삭제"}
-                    title="이 날짜의 Todo를 휴지통으로 이동">
+                    disabled={busy} aria-label={formatKoreanDate(date, "M월 d일") + " 할 일 전체 삭제"}
+                    title="이 날짜의 할 일을 휴지통으로 이동">
                     <Trash2 size={15} aria-hidden="true" />
                   </button>
                 </div>

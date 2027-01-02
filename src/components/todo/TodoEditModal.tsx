@@ -117,7 +117,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
       if (input.projectId && !projects.some(p => p.id === input.projectId && !p.archived)) input.projectId = undefined;
       if (input.categoryId && !categories.some(c => c.id === input.categoryId)) input.categoryId = undefined;
       const saved = await actions.addTodo(input);
-      setDuplicateMessage(saved ? "원본은 그대로 두고 오늘에 새 Todo를 만들었습니다." : "복제 실패. 다시 시도하세요.");
+      setDuplicateMessage(saved ? "원본은 그대로 두고 오늘에 새 할 일을 만들었습니다." : "복제 실패. 다시 시도하세요.");
     } catch { setDuplicateMessage("복제 실패. 다시 시도하세요."); }
     finally { setDuplicating(false); }
   };
@@ -193,7 +193,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
       if (!Object.keys(updates).length) { onClose(); return; }
       const saved = await onSave(todo.id, updates);
       if (!saved) {
-        setReferenceError("Todo 저장에 실패했습니다. 입력 내용을 유지했으니 다시 시도해주세요.");
+        setReferenceError("할 일 저장에 실패했습니다. 입력 내용을 유지했으니 다시 시도해주세요.");
         return;
       }
       onClose();

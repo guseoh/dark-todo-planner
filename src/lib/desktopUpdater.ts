@@ -59,7 +59,7 @@ export function createDesktopUpdater(command: Command, pending: () => Promise<un
         let mutations: unknown[];
         try { mutations = await pending(); }
         catch { throw new Error("오프라인 저장소를 확인하지 못했습니다. 저장 상태를 확인한 후 다시 시도해 주세요."); }
-        if (mutations.length) throw new Error("동기화되지 않은 Todo 변경이 있습니다. 먼저 동기화를 완료해 주세요.");
+        if (mutations.length) throw new Error("동기화되지 않은 할 일 변경이 있습니다. 먼저 동기화를 완료해 주세요.");
         const result = await command({ checkNow: true, install: true, expectedVersion });
         publish({ state: { ...result, availableVersion: null } });
         return result;

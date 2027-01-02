@@ -49,7 +49,7 @@ export type PendingTodoDelete = {
   createdAt: number;
 };
 
-const getMessage = (error: unknown) => (error instanceof Error ? error.message : "Todo 요청 처리 중 오류가 발생했습니다.");
+const getMessage = (error: unknown) => (error instanceof Error ? error.message : "할 일 요청 처리 중 오류가 발생했습니다.");
 export type TodoCompletionPayload = Pick<Todo, "id" | "completed" | "workflowStatus" | "updatedAt">;
 export const mergeCompletionTodo = (base: Todo, completion: TodoCompletionPayload): Todo => ({
   ...base,
@@ -449,7 +449,7 @@ export function useTodos() {
           method: "POST", ...jsonBody({ ids: chunk }),
         });
         if (!response.ok || response.trashed !== chunk.length) {
-          throw new Error("일부 Todo가 처리되지 않았습니다. 최신 목록을 확인한 뒤 다시 시도해주세요.");
+          throw new Error("일부 할 일이 처리되지 않았습니다. 최신 목록을 확인한 뒤 다시 시도해주세요.");
         }
       }
       setAllTodos((current) => current.filter((todo) => !targetIds.has(todo.id)));
@@ -473,7 +473,7 @@ export function useTodos() {
     if (!uniqueIds.length) return true;
     const previous = allTodos;
     const targetIds = new Set(uniqueIds);
-    if (action.type === "PROJECT" && allTodos.some(todo => (targetIds.has(todo.id) && Boolean(todo.parentTodoId)) || Boolean(todo.parentTodoId && targetIds.has(todo.parentTodoId)))) { setError("상·하위 작업이 연결된 Todo는 일괄 프로젝트 이동할 수 없습니다."); return false; }
+    if (action.type === "PROJECT" && allTodos.some(todo => (targetIds.has(todo.id) && Boolean(todo.parentTodoId)) || Boolean(todo.parentTodoId && targetIds.has(todo.parentTodoId)))) { setError("상·하위 작업이 연결된 할 일은 일괄 프로젝트 이동할 수 없습니다."); return false; }
     setAllTodos((current) => current.map((todo) => {
       if (!targetIds.has(todo.id)) return todo;
       if (action.type === "PROJECT") return { ...todo, projectId: action.value || undefined, milestoneId: undefined, parentTodoId: undefined, updatedAt: new Date().toISOString() };

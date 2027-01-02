@@ -29,6 +29,17 @@ pub fn desktop_notify(app: AppHandle, title: String, body: String) -> Result<(),
     app.notification().builder().title(clean(title, 80)).body(clean(body, 240)).show().map_err(|error| error.to_string())
 }
 
+/// Seconds since the last keyboard or mouse input anywhere in Windows. No input content is read.
+#[tauri::command]
+pub fn desktop_idle_seconds() -> Result<u32, String> {
+    use windows_sys::Win32::System::SystemInformation::GetTickCount;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    if unsafe { GetLastInputInfo(&mut info) } == 0 { return Err("마지막 입력 시각을 읽지 못했습니다.".into()); }
+    // Both values are 32-bit milliseconds that wrap together every 49.7 days.
+    Ok(unsafe { GetTickCount() }.wrapping_sub(info.dwTime) / 1000)
+}
+
 #[tauri::command]
 pub async fn desktop_open_mini(app: AppHandle) -> Result<(), String> {
     if cfg!(feature = "qa") { return Err("QA에서는 미니 창을 열지 않습니다.".into()); }

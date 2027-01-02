@@ -87,9 +87,9 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
       const target = todos.find(todo => todo.id === existing && !todo.referenceUrl && !todo.archived);
       const saved = existing ? (target ? await onUpdate(existing, reference) : undefined)
         : await onAdd({ title: `#${item.number} ${item.title}`.slice(0, 200), projectId: project.id, planningState: "INBOX", ...reference });
-      if (!saved) throw new Error("Todo를 연결하지 못했습니다.");
+      if (!saved) throw new Error("할 일을 연결하지 못했습니다.");
       setLinkNumber(null); setTodoId("");
-    } catch (cause) { setActionError(cause instanceof Error ? cause.message : "Todo 연결 실패"); }
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : "할 일 연결 실패"); }
     finally { applyingRef.current = false; setBusy(false); }
   };
   if (!repo) return <section className="space-y-3 py-4"><p className="text-sm text-ui-muted">자료 링크에 GitHub 저장소 주소(https://github.com/owner/repo)를 추가하세요.</p><button type="button" className="btn-secondary" onClick={onConnect}>저장소 연결</button></section>;
@@ -111,14 +111,14 @@ export function ProjectGithubPanel({ project, todos, kind, onAdd, onUpdate, onCo
         {kind === "pulls" ? <GitPullRequest size={16} /> : <CircleDot size={16} />}
         <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{item.title}</p><p className="text-xs text-ui-muted">#{item.number} · {item.state} · {item.author}</p></div>
         {todo ? <span className="text-xs text-ui-muted">연결됨 · {todo.title}</span> : !project.archived ? <>
-          <button className="btn-secondary text-xs" type="button" disabled={busy} onClick={() => void apply(item)}>Todo 생성</button>
-          <button className="btn-secondary text-xs" type="button" disabled={busy} onClick={() => { setLinkNumber(item.number); setTodoId(""); }}>기존 Todo 연결</button>
+          <button className="btn-secondary text-xs" type="button" disabled={busy} onClick={() => void apply(item)}>할 일 생성</button>
+          <button className="btn-secondary text-xs" type="button" disabled={busy} onClick={() => { setLinkNumber(item.number); setTodoId(""); }}>기존 할 일 연결</button>
         </> : null}
         {kind === "pulls" ? <button type="button" className="btn-secondary text-xs" onClick={() => setDetailItem(item)}>리뷰 · CI</button> : null}
         <GithubLink url={item.url} />
       </div>
       {linkNumber === item.number && !todo ? <div className="mt-2 flex gap-2">
-        <select className="field min-w-0 flex-1" aria-label="연결할 Todo" value={todoId} onChange={event => setTodoId(event.target.value)}><option value="">연결할 Todo 선택</option>{todos.filter(todo => !todo.referenceUrl && !todo.archived).map(todo => <option key={todo.id} value={todo.id}>{todo.title}</option>)}</select>
+        <select className="field min-w-0 flex-1" aria-label="연결할 할 일" value={todoId} onChange={event => setTodoId(event.target.value)}><option value="">연결할 할 일 선택</option>{todos.filter(todo => !todo.referenceUrl && !todo.archived).map(todo => <option key={todo.id} value={todo.id}>{todo.title}</option>)}</select>
         <button className="btn-secondary" type="button" disabled={!todoId || busy} onClick={() => void apply(item, todoId)}>연결</button>
         <button className="btn-secondary" type="button" onClick={() => setLinkNumber(null)}>취소</button>
       </div> : null}

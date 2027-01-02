@@ -91,6 +91,20 @@ try {
   const routineId = routineList.find(routine => routine.name === "Integrated QA routine").id;
   assert.deepEqual(routineList.find(routine => routine.id === routineId).autoRunDays, [1, 3, 5]);
   assert.equal(routineList.find(routine => routine.id === routineId).items[0].estimateMinutes, 25);
+  // Repeat rules: an app released before them edits the routine without losing the stored rule, and a backup keeps both.
+  const findRoutine = (data) => data.routines.find(routine => routine.id === routineId);
+  const routineEdit = { name: "Integrated QA routine", autoRunDays: [1, 3, 5], items: [
+    { title: "Routine inherited default", projectId: entityProject.id, estimateMinutes: 25 },
+    { title: "Routine explicit category", projectId: entityProject.id, categoryId: explicitCategory.id },
+  ] };
+  expectStatus(await request("/api/routines/" + routineId, "PUT", { ...routineEdit, repeatKind: "MONTHLY" }), 400, "Monthly routine needs a day");
+  const biweekly = findRoutine(expectStatus(await request("/api/routines/" + routineId, "PUT", { ...routineEdit, repeatKind: "BIWEEKLY", repeatAnchor: "2026-10-05" }), 200, "Save biweekly routine"));
+  assert.deepEqual([biweekly.repeatKind, biweekly.repeatAnchor, biweekly.paused], ["BIWEEKLY", "2026-10-05", false]);
+  assert.match(biweekly.nextRunDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(findRoutine(expectStatus(await request("/api/routines/" + routineId, "PUT", routineEdit), 200, "Older app edits routine")).repeatKind, "BIWEEKLY");
+  const pausedRoutine = findRoutine(expectStatus(await request("/api/routines/" + routineId + "/paused", "PUT", { paused: true }), 200, "Pause routine"));
+  assert.deepEqual([pausedRoutine.paused, pausedRoutine.nextRunDate], [true, null]);
+  expectStatus(await request("/api/routines/" + randomUUID() + "/paused", "PUT", { paused: true }), 404, "Pause unknown routine");
   expectStatus(await request("/api/routines/" + routineId + "/run", "POST", { targetDate: today }), 201, "Run routine with project category");
   expectStatus(await request("/api/routines/" + routineId + "/run", "POST", { targetDate: today }), 409, "Reject duplicate routine run");
   const routineTodos = expectStatus(await request("/api/todos?projectId=" + entityProject.id + "&limit=100"), 200, "Read routine Todos").todos;
@@ -210,6 +224,8 @@ try {
   const revokedFeed = await fetch(url(calendarPath), { signal: AbortSignal.timeout(10000) });
   assert.equal(revokedFeed.status, 404);
   assert.equal(restoredEntities.plannerSettings[0].reminderSendMinute, 1205);
+  const restoredRoutine = restoredEntities.routineTemplates.find(routine => routine.id === routineId);
+  assert.deepEqual([restoredRoutine.repeatKind, restoredRoutine.repeatAnchor, Boolean(restoredRoutine.paused)], ["BIWEEKLY", "2026-10-05", true], "Backup must keep repeat rules");
   assert.equal(Boolean(restoredEntities.plannerSettings[0].reminderSendEmpty), true);
   assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.defaultCategoryId, defaultCategory.id);
   assert.equal(restoredEntities.projects.find(project => project.id === entityProject.id)?.icon, "lucide:Folder");
@@ -285,6 +301,70 @@ try {
   assert.equal(expectStatus(await request("/api/timer/stop", "POST"), 200, "Stop project timer").discarded, true);
   expectStatus(await request("/api/projects/" + timerProject.id, "DELETE"), 200, "Remove timer project");
 
+  // Time away from the PC: the measurement ends in the past and may resume on the same target.
+  const awayTimer = expectStatus(await request("/api/timer/start", "POST", { categoryId: timerCategory.id }), 200, "Start timer before leaving").activeTimer;
+  const at = (offset) => new Date(Date.parse(awayTimer.startedAt) + offset).toISOString();
+  expectStatus(await request("/api/timer/stop", "POST", { startedAt: at(-5000), endedAt: at(0) }), 409, "Reject a correction for another timer");
+  expectStatus(await request("/api/timer/stop", "POST", { startedAt: awayTimer.startedAt, endedAt: at(-1) }), 400, "Reject ending before the start");
+  expectStatus(await request("/api/timer/stop", "POST", { startedAt: awayTimer.startedAt, endedAt: at(3_600_000) }), 400, "Reject ending in the future");
+  expectStatus(await request("/api/timer/stop", "POST", { startedAt: awayTimer.startedAt, endedAt: at(20_000), resumeAt: at(10_000) }), 400, "Reject resuming before the end");
+  const resumed = expectStatus(await request("/api/timer/stop", "POST", { startedAt: awayTimer.startedAt, endedAt: at(0), resumeAt: at(1) }), 200, "Exclude time away and resume").activeTimer;
+  assert.deepEqual([resumed.categoryId, resumed.startedAt], [timerCategory.id, at(1)]);
+  assert.equal(expectStatus(await request("/api/timer"), 200, "Resumed timer is running").activeTimer.startedAt, at(1));
+  assert.equal(expectStatus(await request("/api/timer/stop", "POST", { startedAt: at(1), endedAt: at(40_001) }), 200, "End at the moment of leaving").timeEntries.length, 1);
+
+  const week = "2026-10-05";
+  assert.equal(expectStatus(await request("/api/weekly-reviews/" + week), 200, "Empty weekly review").weeklyReview, null);
+  expectStatus(await request("/api/weekly-reviews/2026-10-06"), 400, "Weeks start on Monday");
+  const reviewInput = { wins: "Shipped", blockers: "", nextFocus: "- Rest" };
+  expectStatus(await request("/api/weekly-reviews/" + week, "PUT", { ...reviewInput, wins: "Draft" }), 200, "Save weekly review");
+  const { updatedAt: reviewUpdatedAt, ...review } = expectStatus(await request("/api/weekly-reviews/" + week, "PUT", reviewInput), 200, "Update weekly review").weeklyReview;
+  assert.ok(reviewUpdatedAt);
+  assert.deepEqual(review, { weekStartDate: week, ...reviewInput });
+  assert.equal(expectStatus(await request("/api/backup/export"), 200, "Weekly review is in the backup").weeklyReviews.filter((item) => item.weekStartDate === week).length, 1);
+
+  assert.deepEqual(expectStatus(await request("/api/external-calendars"), 200, "No external calendars").calendars, []);
+  for (const address of ["http://calendar.example.com/a.ics", "https://127.0.0.1/a.ics", "https://localhost/a.ics"]) {
+    expectStatus(await request("/api/external-calendars", "POST", { name: "Blocked", color: "#112233", url: address }), 400, `Reject calendar address ${address}`);
+  }
+  expectStatus(await request("/api/external-calendars/" + randomUUID() + "/ics"), 404, "Unknown external calendar");
+
+  // Connection tokens reach the MCP endpoint only, and only with the scope they were given.
+  const mcp = async (token, message, headers = {}) => {
+    const response = await fetch(url("/api/mcp"), { method: "POST", signal: AbortSignal.timeout(15000), body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers } });
+    const text = await response.text();
+    return { response, data: text ? JSON.parse(text) : {} };
+  };
+  expectStatus(await mcp("", { id: 1, method: "tools/list" }), 401, "MCP without a token");
+  expectStatus(await request("/api/mcp", "POST", { jsonrpc: "2.0", id: 1, method: "tools/list" }), 401, "A session is not an MCP token");
+  const readToken = expectStatus(await request("/api/api-tokens", "POST", { name: "Reader", scope: "READ", days: 30 }), 201, "Create read token");
+  const addToken = expectStatus(await request("/api/api-tokens", "POST", { name: "Adder", scope: "ADD", days: 30 }), 201, "Create add token");
+  assert.equal(new URL(addToken.url).pathname, "/api/mcp");
+  assert.equal(JSON.stringify(addToken.tokens).includes(addToken.token), false, "Listing must not expose a token");
+  const tokenOnTodos = await fetch(url("/api/todos"), { headers: { Authorization: `Bearer ${addToken.token}` }, signal: AbortSignal.timeout(15000) });
+  assert.equal(tokenOnTodos.status, 401, "Tokens must not open other API routes");
+  const initialized = expectStatus(await mcp(readToken.token, { id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } } }), 200, "MCP handshake");
+  assert.equal(initialized.result.protocolVersion, "2025-06-18");
+  const toolNames = async (token) => expectStatus(await mcp(token, { id: 2, method: "tools/list" }), 200, "List MCP tools").result.tools.map((tool) => tool.name);
+  assert.deepEqual(await toolNames(readToken.token), ["list_today_todos"]);
+  assert.deepEqual(await toolNames(addToken.token), ["list_today_todos", "add_todo"]);
+  const addCall = { id: 3, method: "tools/call", params: { name: "add_todo", arguments: { title: "Added over MCP", estimateMinutes: 20 } } };
+  assert.ok(expectStatus(await mcp(readToken.token, addCall), 200, "Read token cannot add").error);
+  const addedTodo = expectStatus(await mcp(addToken.token, addCall), 200, "Add a Todo over MCP").result.structuredContent.todo;
+  assert.equal(addedTodo.estimateMinutes, 20);
+  assert.equal(expectStatus(await mcp(addToken.token, { ...addCall, params: { name: "add_todo", arguments: { title: "x", id: "forged" } } }), 200, "Reject unknown MCP arguments").result.isError, true);
+  const modernMeta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+  const modernHeaders = { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "list_today_todos" };
+  const todayOverMcp = expectStatus(await mcp(readToken.token, { id: 4, method: "tools/call", params: { name: "list_today_todos", arguments: {}, _meta: modernMeta } }, modernHeaders), 200, "Read today over MCP").result;
+  assert.equal(todayOverMcp.resultType, "complete");
+  assert.ok(todayOverMcp.structuredContent.todos.some((todo) => todo.id === addedTodo.id));
+  const adder = addToken.tokens.find((token) => token.name === "Adder");
+  expectStatus(await request("/api/api-tokens/" + adder.id, "DELETE"), 200, "Revoke token");
+  expectStatus(await mcp(addToken.token, { id: 5, method: "tools/list" }), 401, "Revoked token stops working");
+  assert.equal("apiTokens" in expectStatus(await request("/api/backup/export"), 200, "Backup without tokens"), false);
+  expectStatus(await request("/api/todos/" + addedTodo.id, "DELETE"), 200, "Remove MCP Todo");
+
   // One call must return the same data the individual endpoints do, and stay behind sign-in.
   const boot = expectStatus(await request("/api/bootstrap?date=" + today), 200, "Bootstrap").data;
   for (const key of ["/api/categories?limit=100", "/api/todos?archived=all&limit=100", "/api/projects?archived=all&limit=100", "/api/planner-settings", "/api/timer", "/api/goals?limit=100", "/api/routines", "/api/memos?limit=100", "/api/milestones?limit=100", "/api/project-decisions?limit=100"]) {
@@ -336,6 +416,7 @@ try {
   const trackedTodo = expectStatus(await request("/api/todos", "POST", { title: "Local tracked todo", date: today, planningState: "SCHEDULED", projectId: tracked.id }), 201, "Create tracked Todo").todo;
   const hour = expectStatus(await request("/api/time-entries", "POST", { todoId: trackedTodo.id, startedAt: "2025-01-05T01:00:00.000Z", endedAt: "2025-01-05T02:30:00.000Z" }), 201, "Measure time on a project Todo").timeEntries;
   const summary = expectStatus(await request("/api/time-summary?from=2025-01-05&to=2025-01-05"), 200, "Summarize time by project");
+  assert.equal(expectStatus(await request("/api/time-summary/todos/" + trackedTodo.id), 200, "Total time on one Todo").minutes, 90);
   assert.equal(summary.byProject.find((row) => row.projectId === tracked.id)?.minutes, 90);
   const manualProject = expectStatus(await request("/api/time-entries", "POST", { projectId: tracked.id, startedAt: "2025-01-05T03:00:00.000Z", endedAt: "2025-01-05T04:00:00.000Z" }), 201, "Manual project measurement").timeEntries;
   assert.equal(manualProject[0].projectId, tracked.id);

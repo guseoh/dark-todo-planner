@@ -129,7 +129,7 @@ export const renderMarkdownPreviewHtml = (value: string, emptyText = "비어 있
       code.push(lines[index]);
       index += 1;
     }
-    html.push(`<div class="my-2 overflow-x-auto rounded-lg border border-ink-800 bg-ink-950/80"><div class="border-b border-ink-800 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-600">${escapeHtml(language || "code")}</div><pre class="p-3 text-xs leading-5 text-ink-300"><code>${escapeHtml(code.join("\n"))}</code></pre></div>`);
+    html.push(`<div class="my-2 overflow-x-auto rounded-lg border border-ink-800 bg-ink-950/80"><div class="border-b border-ink-800 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-ink-600">${escapeHtml(language || "code")}</div><pre class="p-3 text-xs leading-5 text-ink-300"><code>${escapeHtml(code.join("\n"))}</code></pre></div>`);
   }
   return html.join("");
 };

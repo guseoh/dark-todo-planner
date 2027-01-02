@@ -64,7 +64,7 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
       return;
     }
     if (target === "todo") {
-      if (!todos.some(todo => todo.id === targetId && !todo.archived)) { setError("Todo를 선택하세요."); return; }
+      if (!todos.some(todo => todo.id === targetId && !todo.archived)) { setError("할 일을 선택하세요."); return; }
       void run(() => onCreate({ ...times, todoId: targetId })); return;
     }
     if (target === "project") {
@@ -76,7 +76,7 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
   };
 
   return (
-    <Modal title={entry ? "측정 기록 수정" : "측정 기록 추가"} description={entry ? "수정은 한 플래너 날짜 안에서만 가능합니다." : "새벽 3시를 넘기는 새 기록은 날짜별로 분리됩니다."} onClose={busy ? () => undefined : onClose}>
+    <Modal portal title={entry ? "측정 기록 수정" : "측정 기록 추가"} description={entry ? "수정은 한 플래너 날짜 안에서만 가능합니다." : "새벽 3시를 넘기는 새 기록은 날짜별로 분리됩니다."} onClose={busy ? () => undefined : onClose}>
       <form className="grid gap-3" onSubmit={submit}>
         <div className="grid gap-2">
           <label className="grid gap-1 text-xs font-semibold text-ui-secondary">측정 대상
@@ -103,7 +103,7 @@ export function TimeEntryModal({ entry, categories, todos = [], defaultStart, de
             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </label>
-        </> : <p className="text-xs text-ui-muted">선택한 Todo의 제목·프로젝트·카테고리로 기록합니다.</p>}
+        </> : <p className="text-xs text-ui-muted">선택한 할 일의 제목·프로젝트·카테고리로 기록합니다.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-xs font-semibold text-ui-secondary">시작
             <input className="field" type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} required />
