@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, jsonBody } from "../../lib/api/client";
+import type { Activity, RelatedTodo, useTodoWorkflow } from "../../hooks/useTodoWorkflow";
 import type { Todo } from "../../types/todo";
-
-type RelatedTodo = { id: string; title: string; completed: number | boolean; workflowStatus: string };
-type Activity = { id: string; action: "CREATED" | "UPDATED"; createdAt: string; changes: { before?: Record<string, unknown>; after?: Record<string, unknown> } };
-type ReminderDelivery = "DISCORD" | "DESKTOP" | "BOTH";
-type Reminder = { remindAt: string; status: "PENDING" | "SENT" | "CANCELLED"; sentAt: string | null; deliveryMode?: ReminderDelivery };
-type Workflow = { blockers: RelatedTodo[]; dependents: RelatedTodo[]; activity: Activity[]; reminder: Reminder | null; reminderDeliveryConfigured: boolean };
 
 const FIELD_LABELS: Record<string, string> = {
   title: "제목", memo: "메모", blockReason: "보류 사유", unblockCondition: "다시 진행할 조건", referenceUrl: "관련 링크", referenceLabel: "링크 이름", date: "실행일", dueDate: "마감일",
@@ -27,43 +22,16 @@ const displayValue = (field: string, value: unknown) => {
   if (["memo", "referenceUrl", "referenceLabel"].includes(field) && String(value).length > 80) return `${String(value).slice(0, 79)}…`;
   return STATE_LABELS[String(value)] || String(value);
 };
-const toDateTimeInput = (value?: string) => {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 
-export function TodoWorkflowPanel({ todo }: { todo: Todo }) {
-  const [workflow, setWorkflow] = useState<Workflow | null>(null);
-  const [reminderInput, setReminderInput] = useState("");
-  const [reminderDelivery, setReminderDelivery] = useState<ReminderDelivery>("DISCORD");
+export function TodoWorkflowPanel({ todo, source }: { todo: Todo; source: ReturnType<typeof useTodoWorkflow> }) {
+  const { workflow, loadError, reload } = source;
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<RelatedTodo[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const reload = async () => {
-    const next = await api<Workflow>(`/api/todos/${todo.id}/workflow`);
-    setWorkflow(next);
-    setReminderInput(toDateTimeInput(next.reminder?.remindAt));
-    setReminderDelivery(next.reminder?.deliveryMode ?? "DISCORD");
-  };
-
-  useEffect(() => {
-    let active = true;
-    setWorkflow(null);
-    setError("");
-    api<Workflow>(`/api/todos/${todo.id}/workflow`).then((next) => {
-      if (!active) return;
-      setWorkflow(next);
-      setReminderInput(toDateTimeInput(next.reminder?.remindAt));
-      setReminderDelivery(next.reminder?.deliveryMode ?? "DISCORD");
-    }).catch((cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : "작업 정보를 불러오지 못했습니다.");
-    });
-    return () => { active = false; };
-  }, [todo.id]);
+  useEffect(() => { setError(""); setNotice(""); }, [todo.id]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -98,11 +66,6 @@ export function TodoWorkflowPanel({ todo }: { todo: Todo }) {
     setOptions([]);
   };
 
-  const saveReminder = () => mutate(
-    () => api(`/api/todos/${todo.id}/reminder`, { method: "PUT", ...jsonBody({ remindAt: reminderInput ? new Date(reminderInput).toISOString() : null, deliveryMode: reminderDelivery }) }),
-    reminderInput ? "알림 시각을 저장했습니다." : "알림을 해제했습니다.",
-  );
-
   const changeRows = (entry: Activity) => {
     if (entry.action === "CREATED") return ["작업을 만들었습니다."];
     const before = entry.changes.before || {}, after = entry.changes.after || {};
@@ -113,12 +76,11 @@ export function TodoWorkflowPanel({ todo }: { todo: Todo }) {
       });
   };
 
-  const isResolved = todo.completed || todo.archived;
   return (
     <details className="mt-4 rounded-lg border border-ink-700/60 bg-ink-950/30 p-3 md:col-span-2">
-      <summary className="cursor-pointer text-sm font-semibold text-ink-200">선행 작업 · 개별 알림 · 변경 이력</summary>
-      {!workflow && !error ? <p className="mt-3 text-xs text-ink-500">작업 정보를 불러오는 중입니다.</p> : null}
-      <div className="mt-3 grid gap-4 lg:grid-cols-2">
+      <summary className="cursor-pointer text-sm font-semibold text-ink-200">선행 작업 · 변경 이력</summary>
+      {!workflow && !loadError ? <p className="mt-3 text-xs text-ink-500">작업 정보를 불러오는 중입니다.</p> : null}
+      <div className="mt-3 grid gap-4">
         <section className="space-y-2">
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wide text-ink-300">선행 작업</h4>
@@ -144,26 +106,7 @@ export function TodoWorkflowPanel({ todo }: { todo: Todo }) {
           {workflow?.blockers.length === 0 ? <p className="text-xs text-ink-500">연결된 선행 작업이 없습니다.</p> : null}
         </section>
 
-        <section className="space-y-2">
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wide text-ink-300">개별 알림</h4>
-            <p className="mt-1 text-xs text-ink-500">설정한 시각에 Discord로 한 번 알립니다.</p>
-          </div>
-          {workflow?.reminderDeliveryConfigured === false && reminderDelivery !== "DESKTOP" ? <p className="rounded-md bg-warning/10 px-2.5 py-2 text-xs text-warning">Discord 알림 웹훅이 설정되지 않아 Discord로 발송되지 않습니다.</p> : null}
-          {reminderDelivery !== "DISCORD" ? <p className="text-xs text-ui-muted">Windows 알림을 받으려면 설정에서 할 일 리마인더를 켜세요.</p> : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <input className="field min-w-52 flex-1" type="datetime-local" value={reminderInput} onChange={(event) => setReminderInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} disabled={isResolved} aria-label="개별 알림 시각" />
-            <select className="field w-auto" aria-label="알림 전달 방식" value={reminderDelivery} disabled={isResolved || busy}
-              onChange={(event) => setReminderDelivery(event.target.value as ReminderDelivery)}>
-              <option value="DISCORD">Discord</option><option value="DESKTOP">Windows</option><option value="BOTH">Windows와 Discord</option>
-            </select>
-            <button type="button" className="btn-secondary min-h-9 px-3 py-1 text-xs" onClick={() => void saveReminder()} disabled={busy || isResolved}>{reminderInput ? "알림 저장" : "알림 해제"}</button>
-          </div>
-          {workflow?.reminder ? <p className="text-xs text-ink-500">상태: {workflow.reminder.status === "PENDING" ? "예약됨" : workflow.reminder.status === "SENT" ? "발송 완료" : "해제됨"}</p> : null}
-          {isResolved ? <p className="text-xs text-ink-500">완료 또는 보관된 작업에는 알림을 설정할 수 없습니다.</p> : null}
-        </section>
-
-        <section className="lg:col-span-2">
+        <section>
           <h4 className="text-xs font-bold uppercase tracking-wide text-ink-300">변경 이력</h4>
           {!workflow?.activity.length ? <p className="mt-2 text-xs text-ink-500">아직 기록된 변경이 없습니다.</p> : <ol className="mt-2 max-h-40 space-y-2 overflow-y-auto border-l border-ink-700 pl-3">
             {workflow.activity.slice(0, 12).map((entry) => <li key={entry.id} className="text-xs">
@@ -173,7 +116,7 @@ export function TodoWorkflowPanel({ todo }: { todo: Todo }) {
           </ol>}
         </section>
       </div>
-      {error ? <p className="mt-3 text-xs font-semibold text-danger" role="alert">{error}</p> : null}
+      {error || loadError ? <p className="mt-3 text-xs font-semibold text-danger" role="alert">{error || loadError}</p> : null}
       {notice ? <p className="mt-3 text-xs text-success" role="status">{notice}</p> : null}
     </details>
   );

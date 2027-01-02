@@ -2,6 +2,7 @@ import { Archive, CalendarDays, CheckCircle2, ExternalLink, FileText, MoreHorizo
 import { SelectField } from "../ui/SelectField";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatKoreanDate, getDdayLabel, getDaysPast, todayKey } from "../../lib/date";
+import { formatMinutes } from "../../lib/estimate";
 import { isDueSoon, isOverdueByDeadline } from "../../lib/todo";
 import { openExternalLink } from "../../lib/externalUrl";
 import { planningStateLabels, workflowStatusLabels } from "../../lib/todoLabels";
@@ -109,13 +110,14 @@ export function TodoRow({
   const dueSoon = isDueSoon(todo, today, dueSoonDays);
   const dueDate = todo.dueDate && (variant !== "today" || (!todo.completed && (overdue || dueSoon))) ? todo.dueDate : undefined;
   const memoPreview = todo.memo?.trim().slice(0, 200);
+  const estimate = variant === "today" && todo.estimateMinutes ? formatMinutes(todo.estimateMinutes) : "";
   const openOrSelect = () => selectionMode ? onSelect?.(todo.id) : onEdit(todo);
   const showMeta = (todo.priority !== "MEDIUM" || !hideMediumPriority)
     || (!todo.completed && (todo.workflowStatus === "IN_PROGRESS" || todo.workflowStatus === "BLOCKED"))
     || showCategoryBadge || (showCategoryMeta && Boolean(todo.category))
     || todo.planningState !== "SCHEDULED" || todo.archived || duplicateCandidate
     || Boolean(projectName) || (showDate && todo.planningState === "SCHEDULED")
-    || Boolean(dueDate || todo.referenceUrl || memoPreview);
+    || Boolean(dueDate || todo.referenceUrl || memoPreview || estimate);
 
   return (
     <article ref={rowRef} data-todo-row={selectionMode ? undefined : todo.id} tabIndex={selectionMode ? undefined : -1}
@@ -152,6 +154,7 @@ export function TodoRow({
             {memoPreview ? <span className="todo-row__memo-icon hidden shrink-0 xl:inline-flex text-ui-muted" title={memoPreview} role="img" aria-label="메모 있음"><FileText size={12} aria-hidden="true" /></span> : null}
             {!(hideMediumPriority && todo.priority === "MEDIUM") ? <PriorityBadge priority={todo.priority} compact /> : null}
             {!todo.completed && (todo.workflowStatus === "IN_PROGRESS" || todo.workflowStatus === "BLOCKED") ? <span className={todo.workflowStatus === "BLOCKED" ? "font-medium text-danger" : "text-ink-300"}>{workflowStatusLabels[todo.workflowStatus]}</span> : null}
+            {estimate ? <span className="shrink-0 tabular-nums">예상 {estimate}</span> : null}
             {showCategoryBadge ? <span>{todo.category?.name || "미분류"}</span> : null}
             {todo.planningState !== "SCHEDULED" ? <span>{planningLabel[todo.planningState]}</span> : null}
             {todo.archived ? <span>보관됨</span> : null}

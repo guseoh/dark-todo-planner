@@ -26,6 +26,9 @@ const trash = new Map<string, { entry: TodoTrashEntry; todo: Todo }>();
 const reflections = new Map<string, string>();
 const savedWorkspaceItems = new Map<string, Map<string, Record<string, unknown>>>();
 let activeTimer: ActiveTimer | null = null;
+const reminders = new Map<string, Record<string, unknown>>([
+  ["qa-todo-2", { remindAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), status: "PENDING", sentAt: null, deliveryMode: "DESKTOP" }],
+]);
 let settings = { carryOverEnabled: false, autoArchiveCompleted: false, reminderTodayEnabled: false, reminderOverdueEnabled: false, reminderDueSoonEnabled: false, reminderDueSoonDays: 3, reminderSendMinute: 1260, reminderSendEmpty: false, dailyGoalMinutes: 0, wipLimits: {} };
 const memos: Memo[] = [{ id: "qa-memo", title: "QA 예시 메모", content: "# 화면 검증\n\n- 탭 이동\n- 편집기 확인", pinned: false, todoIds: [], projectIds: ["qa-project"], createdAt: stamp, updatedAt: stamp }];
 let scratchpad = { content: "# QA 낙서장\n\n운영 데이터가 아닌 예시 문서입니다.", updatedAt: stamp };
@@ -95,7 +98,7 @@ return async (input, init) => {
       id: todoId, title: body.title.trim(), memo: text(body.memo), categoryId, projectId, parentTodoId,
       referenceUrl: text(body.referenceUrl), referenceLabel: text(body.referenceLabel),
       planningState: ["SCHEDULED", "INBOX", "SOMEDAY", "WAITING"].includes(String(body.planningState)) ? body.planningState as Todo["planningState"] : "SCHEDULED",
-      date: text(body.date) ?? day, priority: ["HIGH", "MEDIUM", "LOW"].includes(String(body.priority)) ? body.priority as Todo["priority"] : "MEDIUM",
+      date: text(body.date) ?? day, estimateMinutes: body.estimateMinutes === undefined ? existing?.estimateMinutes : typeof body.estimateMinutes === "number" ? body.estimateMinutes : undefined, priority: ["HIGH", "MEDIUM", "LOW"].includes(String(body.priority)) ? body.priority as Todo["priority"] : "MEDIUM",
       workflowStatus: status, completed: status === "DONE", archived: Boolean(body.archived), createdAt: existing?.createdAt ?? timestamp(), updatedAt: timestamp(), order: existing?.order ?? todos.length,
     };
   };
@@ -145,6 +148,14 @@ return async (input, init) => {
       const todo = todos.find(item => item.id === key);
       if (!todo) return missing();
       if (method === "GET" && !action) return json({ todo });
+      if (method === "GET" && action === "workflow") return json({ blockers: [], dependents: [], activity: [], reminder: reminders.get(key) ?? null, reminderDeliveryConfigured: false });
+      if (method === "PUT" && action === "reminder") {
+        const remindAt = text(body.remindAt);
+        if (!remindAt) { reminders.delete(key); return ok(); }
+        if (todo.completed || todo.archived || !(Date.parse(remindAt) > Date.now())) return bad("미래 시각을 선택해주세요.");
+        reminders.set(key, { remindAt, status: "PENDING", sentAt: null, deliveryMode: body.deliveryMode });
+        return json({ ok: true, remindAt });
+      }
       if (method === "PUT" && !action) { const next = buildTodo(key, todo); return next ? json({ todo: setTodo(next) }) : bad(); }
       if (method === "PUT" && action === "completion") {
         if (typeof body.completed !== "boolean") return bad();
@@ -323,6 +334,8 @@ return async (input, init) => {
     "/api/categories": { categories },
     "/api/todos": { todos },
     "/api/projects": { projects },
+    "/api/reminders/passed": { reminders: [...reminders].filter(([, item]) => Date.parse(String(item.remindAt)) <= Date.now())
+      .map(([todoId, item]) => ({ id: todoId, todoId, title: todos.find(todo => todo.id === todoId)?.title, remindAt: item.remindAt, deliveryMode: item.deliveryMode })) },
     "/api/memos": { memos },
     "/api/milestones": { milestones: [] },
     "/api/project-decisions": { decisions: [] },

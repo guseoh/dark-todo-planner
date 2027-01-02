@@ -11,6 +11,8 @@ type TodoDetailFieldsProps = {
   categoryId: string;
   projectId: string;
   planningState: TodoPlanningState;
+  estimate: string;
+  estimateError?: string;
   memo: string;
   categories: Category[];
   projects?: Project[];
@@ -24,6 +26,7 @@ type TodoDetailFieldsProps = {
   onCategoryChange: (value: string) => void;
   onProjectChange: (value: string) => void;
   onPlanningStateChange: (value: TodoPlanningState) => void;
+  onEstimateChange: (value: string) => void;
   onMemoChange: (value: string) => void;
 };
 
@@ -34,6 +37,8 @@ export function TodoDetailFields({
   categoryId,
   projectId,
   planningState,
+  estimate,
+  estimateError = "",
   memo,
   categories,
   projects = [],
@@ -46,14 +51,23 @@ export function TodoDetailFields({
   onCategoryChange,
   onProjectChange,
   onPlanningStateChange,
+  onEstimateChange,
   onMemoChange,
 }: TodoDetailFieldsProps) {
+  const estimateField = (
+    <label className="todo-composer-details__field todo-composer-details__field--estimate">예상 시간(분)
+      <input className="field" type="text" inputMode="numeric" value={estimate} placeholder="미입력"
+        aria-invalid={Boolean(estimateError)} onChange={(event) => onEstimateChange(event.target.value)} />
+      {estimateError ? <span role="alert" className="text-xs font-semibold text-danger">{estimateError}</span> : null}
+    </label>
+  );
   if (compact) {
     return (
       <div className={`todo-composer-details todo-composer-details--compact ${hideDueDate ? "todo-composer-details--memo-only" : ""}`} role="group" aria-label="Todo 상세 옵션">
         {!hideDueDate ? <label className="todo-composer-details__field todo-composer-details__field--due">마감일
           <input className="field" type="date" value={dueDate} onChange={(event) => onDueDateChange(event.target.value)} />
         </label> : null}
+        {estimateField}
         <label className="todo-composer-details__field todo-composer-details__field--memo">메모
           <textarea className="field" rows={1} value={memo} maxLength={2000} aria-label="Todo 메모"
             placeholder="필요한 내용만 간단히 기록하세요" onChange={(event) => onMemoChange(event.target.value)} />
@@ -76,6 +90,7 @@ export function TodoDetailFields({
           {!hideDueDate ? <label className="todo-composer-details__field">마감일
             <input className="field" type="date" value={dueDate} onChange={(event) => onDueDateChange(event.target.value)} />
           </label> : null}
+          {estimateField}
         </div>
       </fieldset>
       <fieldset className="todo-composer-details__group">

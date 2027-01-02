@@ -75,7 +75,7 @@ offlineTodoRoutes.put("/offline/todos/:id", async (c) => {
     dueDate: optional(input.dueDate),
     startTime: optional(input.startTime),
     endTime: optional(input.endTime),
-    estimateMinutes: null,
+    estimateMinutes: input.estimateMinutes ?? null,
     planningState: input.planningState,
     workflowStatus: completed ? "DONE" as const : input.workflowStatus,
     priority: input.priority,

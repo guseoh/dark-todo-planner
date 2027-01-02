@@ -22,7 +22,7 @@ export type Todo = {
   dueDate?: string;
   startTime?: string;
   endTime?: string;
-  /** Legacy persisted value kept for backup/storage compatibility. Not exposed by the Todo editor. */
+  /** Expected effort in minutes (1–1440). Missing means the user has not estimated it. */
   estimateMinutes?: number;
   planningState: TodoPlanningState;
   workflowStatus: TodoWorkflowStatus;
@@ -53,8 +53,9 @@ export type TodoInput = {
   unblockCondition?: string;
   date?: string;
   dueDate?: string;
-  /** Compatibility-only field for legacy/internal callers. */
   estimateMinutes?: number;
+  /** "HH:mm" typed in quick add. Saved as a timetable block linked to the new Todo, not on the Todo itself. */
+  plannedStart?: string;
   planningState?: TodoPlanningState;
   workflowStatus?: TodoWorkflowStatus;
   priority?: TodoPriority;

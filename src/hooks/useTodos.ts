@@ -14,6 +14,7 @@ import {
   shouldQueueTodoMutation,
   type QueuedTodoMutation,
 } from "../lib/offlineTodoQueue";
+import { TIME_BLOCKS_CHANGED, blockFieldsAt } from "../lib/timeBlock";
 import { calculateRate, priorityRank, sortTodosByOrder, todoOccursOnDate } from "../lib/todo";
 import { replayQueuedTodoMutations } from "../lib/offlineTodoOverlay";
 import {
@@ -84,10 +85,29 @@ export const selectFilteredTodos = (
     return b.createdAt.localeCompare(a.createdAt);
   });
 };
-const toTodoRequestBody = (todo: Todo | (Partial<Todo> & TodoInput)) => {
+export const toTodoRequestBody = (todo: Todo | (Partial<Todo> & TodoInput)) => {
   const { id, userId, createdAt, updatedAt, category, startTime, endTime, ...body } = todo;
   void id; void userId; void createdAt; void updatedAt; void category; void startTime; void endTime;
-  return body;
+  // JSON drops undefined and the server keeps an omitted estimate, so clearing it has to be explicit.
+  return { ...body, estimateMinutes: todo.estimateMinutes ?? null };
+};
+
+/**
+ * Puts a new Todo on the timetable and returns an error message, or "". It never throws: the Todo is already
+ * saved, so a failure here must not make the form keep the draft and create it twice.
+ */
+export const savePlannedStart = async (todo: Todo, startTime: string, queued: boolean): Promise<string> => {
+  try {
+    // Blocks have no offline queue, and the server does not know a queued Todo yet.
+    if (queued) throw new Error("offline");
+    await api("/api/time-blocks", { method: "POST", ...jsonBody({
+      title: todo.title.slice(0, 200), todoId: todo.id, ...blockFieldsAt(todo.date, startTime, todo.estimateMinutes),
+    }) });
+    window.dispatchEvent(new Event(TIME_BLOCKS_CHANGED));
+    return "";
+  } catch {
+    return `"${todo.title}" 할 일은 저장했지만 ${startTime} 시간표에는 넣지 못했습니다. 주간 시간표에서 끌어 놓아 주세요.`;
+  }
 };
 
 type QueueMutationInput = Pick<QueuedTodoMutation, "kind" | "method" | "path" | "body">;
@@ -122,6 +142,7 @@ const createOptimisticTodo = (id: string, input: TodoInput): Todo => {
     referenceLabel: input.referenceUrl ? input.referenceLabel : undefined,
     date: input.date || todayKey(),
     dueDate: input.dueDate,
+    estimateMinutes: input.estimateMinutes,
     planningState,
     workflowStatus,
     priority: input.priority || "MEDIUM",
@@ -234,6 +255,7 @@ export function useTodos() {
       // Same order the server returns on reload, so a new Todo does not jump position later.
       setAllTodos((current) => sortTodosByOrder([todo, ...current.filter((item) => item.id !== todo.id)]));
       setError("");
+      if (input.plannedStart && todo.planningState === "SCHEDULED") setError(await savePlannedStart(todo, input.plannedStart, result.queued));
       return todo;
     } catch (err) {
       setError(getMessage(err));
@@ -555,7 +577,7 @@ export function useTodos() {
       overdueTodos: getOverdueIncompleteTodos(), selectedIds, todayTodos: getTodosByDate(today), mode,
       copyTodo: async (todo) => Boolean(await addTodo({
         title: todo.title, memo: todo.memo, categoryId: todo.categoryId, projectId: todo.projectId, milestoneId: todo.milestoneId,
-        date: today, dueDate: todo.dueDate, planningState: "SCHEDULED", priority: todo.priority,
+        date: today, dueDate: todo.dueDate, estimateMinutes: todo.estimateMinutes, planningState: "SCHEDULED", priority: todo.priority,
       })),
       moveTodo: async (todo) => Boolean(await updateTodo(todo.id, { date: today, planningState: "SCHEDULED" })),
     });

@@ -37,6 +37,11 @@ class BackupError extends Error {}
 const array = (value: unknown) => Array.isArray(value) ? value.filter((item): item is Item => !!item && typeof item === "object" && !Array.isArray(item)) : [];
 const enumValue = <T extends string>(value: unknown, values: readonly T[], fallback: T) => values.includes(value as T) ? value as T : fallback;
 const bool = (value: unknown) => value ? 1 : 0;
+/** Out-of-range values would make every later edit of the restored Todo fail validation. */
+export const estimateValue = (value: unknown) => {
+  const minutes = Math.round(Number(value));
+  return minutes > 0 ? Math.min(1440, minutes) : null;
+};
 const dateValue = (value: unknown, fallback: string) => typeof value === "string" && value ? value : fallback;
 const tagsOf = (value: unknown) => Array.from(new Set((Array.isArray(value) ? value : []).map(String).map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean)));
 const projectResourcesOf = (value: unknown): ProjectResource[] => {
@@ -210,7 +215,7 @@ async function importBackup(env: Bindings, userId: string, input: unknown, pendi
     todoRows.push([
       id, userId, categoryId, projectId, milestoneId, parentTodoId, String(item.title), optional(item.memo as string),
       optional(item.blockReason as string), optional(item.unblockCondition as string), String(item.date), optional(item.dueDate as string),
-      optional(item.startTime as string), optional(item.endTime as string), item.estimateMinutes ? Math.max(1, Number(item.estimateMinutes)) : null,
+      optional(item.startTime as string), optional(item.endTime as string), estimateValue(item.estimateMinutes),
       enumValue(item.planningState, ["INBOX", "SCHEDULED", "SOMEDAY", "WAITING"], "SCHEDULED"),
       completed ? "DONE" : enumValue(item.workflowStatus, ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"], "TODO"),
       enumValue(item.priority, ["LOW", "MEDIUM", "HIGH"], "MEDIUM"), bool(item.completed), enumValue(item.repeat, ["NONE", "DAILY", "WEEKLY", "MONTHLY", "WEEKDAY", "WEEKEND"], "NONE"),

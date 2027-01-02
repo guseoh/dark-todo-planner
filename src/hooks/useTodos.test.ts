@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { compareTodoOrder } from "../lib/todo";
 import type { Todo } from "../types/todo";
-import { defaultFilters, mergeCompletionTodo, selectFilteredTodos } from "./useTodos";
+import { defaultFilters, mergeCompletionTodo, savePlannedStart, selectFilteredTodos, toTodoRequestBody } from "./useTodos";
 
 const sampleTodo: Todo = {
   id: "todo-1",
@@ -39,6 +39,39 @@ const secondTodo: Todo = {
   order: 1,
   createdAt: "2026-11-30T02:00:00.000Z",
 };
+
+describe("toTodoRequestBody", () => {
+  it("sends the estimate, and an explicit null when it is cleared", () => {
+    expect(toTodoRequestBody({ ...sampleTodo, estimateMinutes: 30 }).estimateMinutes).toBe(30);
+    expect(JSON.parse(JSON.stringify(toTodoRequestBody({ ...sampleTodo, estimateMinutes: undefined })))).toHaveProperty("estimateMinutes", null);
+  });
+});
+
+describe("savePlannedStart", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  const stub = (status: number) => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status, headers: { "content-type": "application/json" } }));
+    vi.stubEnv("VITE_TERN_QA", "0"); // The QA build answers from its fixture instead of calling fetch.
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", new EventTarget());
+    return fetchMock;
+  };
+
+  it("saves a block linked to the Todo, as long as its estimate", async () => {
+    const fetchMock = stub(201);
+    expect(await savePlannedStart({ ...sampleTodo, estimateMinutes: 90 }, "15:00", false)).toBe("");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      title: sampleTodo.title, todoId: "todo-1", date: "2026-11-30", startTime: "15:00", endTime: "16:30",
+    });
+  });
+  it("reports a failed block instead of throwing, and does not try while the Todo is queued offline", async () => {
+    expect(stub(500)).toBeDefined();
+    expect(await savePlannedStart(sampleTodo, "15:00", false)).toContain("할 일은 저장했지만 15:00 시간표에는 넣지 못했습니다");
+    const fetchMock = stub(201);
+    expect(await savePlannedStart(sampleTodo, "15:00", true)).toContain("시간표에는 넣지 못했습니다");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("mergeCompletionTodo", () => {
   it("preserves existing Todo fields when /completion returns only four fields", () => {

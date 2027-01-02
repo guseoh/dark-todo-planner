@@ -13,8 +13,8 @@ export async function serializeTodos(db: Db, rows: TodoRow[]) {
   const categoryRows = categoryIds.length ? await db.select().from(categories).where(inArray(categories.id, categoryIds)) : [];
   const categoryMap = new Map(categoryRows.map((row) => [row.id, serializeCategory(row)]));
   return rows.map((row) => {
-    const { estimateMinutes: _estimateMinutes, repeat: _repeat, ...todo } = row;
-    void _estimateMinutes; void _repeat;
+    const { repeat: _repeat, ...todo } = row;
+    void _repeat;
     return {
       ...todo,
       categoryId: row.categoryId || undefined,
@@ -29,6 +29,7 @@ export async function serializeTodos(db: Db, rows: TodoRow[]) {
       dueDate: row.dueDate || undefined,
       startTime: row.startTime || undefined,
       endTime: row.endTime || undefined,
+      estimateMinutes: row.estimateMinutes || undefined,
       archivedAt: row.archivedAt || undefined,
       category: row.categoryId ? categoryMap.get(row.categoryId) : undefined,
     };

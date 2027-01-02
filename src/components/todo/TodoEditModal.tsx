@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { addDays } from "date-fns";
 import { ExternalLink } from "lucide-react";
 import { parseDateKey, todayKey, toDateKey } from "../../lib/date";
@@ -10,10 +10,16 @@ import type { Todo, TodoPlanningState, TodoPriority, TodoWorkflowStatus } from "
 import { Modal } from "../common/Modal";
 import { SmartTextarea } from "../editor/SmartTextarea";
 import { duplicateTodoInput } from "../../lib/duplicateTodo";
+import { ESTIMATE_ERROR, formatMinutes, parseEstimateInput } from "../../lib/estimate";
+import { api, jsonBody } from "../../lib/api/client";
+import { REMINDER_PAST_ERROR, reminderChanged, reminderDraft, reminderStatus } from "../../lib/todoReminder";
+import { useTodoWorkflow } from "../../hooks/useTodoWorkflow";
+import { TodoReminderField, useDesktopReminderState } from "./TodoReminderField";
 import { useTodoQuickActions } from "./TodoQuickActionsContext";
 import { TodoWorkflowPanel } from "./TodoWorkflowPanel";
 
 const UNSCHEDULED_DATE = "9999-12-31";
+const ESTIMATE_PRESETS = [15, 30, 60, 120];
 const safeHttpHref = (value: string) => {
   try {
     const url = new URL(value.trim());
@@ -44,6 +50,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
   const [memo, setMemo] = useState("");
   const [date, setDate] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [estimate, setEstimate] = useState("");
   const [blockReason, setBlockReason] = useState("");
   const [unblockCondition, setUnblockCondition] = useState("");
   const [priority, setPriority] = useState<TodoPriority>("MEDIUM");
@@ -59,6 +66,14 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
   const [referenceLabel, setReferenceLabel] = useState("");
   const [referenceError, setReferenceError] = useState("");
   const [saving, setSaving] = useState(false);
+  const workflowSource = useTodoWorkflow(todo?.id);
+  const { workflow, loadError: workflowError, setReminder } = workflowSource;
+  const desktopReminders = useDesktopReminderState();
+  const discordConfigured = workflow?.reminderDeliveryConfigured !== false;
+  const savedReminder = reminderDraft(workflow?.reminder ?? null, discordConfigured, desktopReminders);
+  const [reminder, setReminderDraft] = useState(savedReminder);
+  const [reminderError, setReminderError] = useState("");
+  const reminderInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!todo) return;
@@ -66,6 +81,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
     setMemo(todo.memo || "");
     setDate(todo.date === UNSCHEDULED_DATE ? "" : todo.date);
     setDueDate(todo.dueDate || "");
+    setEstimate(todo.estimateMinutes ? String(todo.estimateMinutes) : "");
     setBlockReason(todo.blockReason || "");
     setUnblockCondition(todo.unblockCondition || "");
     setPriority(todo.priority);
@@ -83,11 +99,15 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
     setDuplicateMessage("");
   }, [todo]);
 
+  // Only a change of the saved reminder resets the field, so reloading dependencies keeps an unsaved time.
+  useEffect(() => { setReminderDraft(savedReminder); setReminderError(""); }, [todo?.id, savedReminder.at, savedReminder.delivery]);
+
   if (!todo) return null;
   const referenceHref = safeHttpHref(referenceUrl);
   const today = todayKey();
   const tomorrow = toDateKey(addDays(parseDateKey(today), 1));
   const nextWeek = toDateKey(addDays(parseDateKey(today), 7));
+  const parsedEstimate = parseEstimateInput(estimate);
 
   const duplicate = async () => {
     if (!actions?.addTodo || saving || duplicating || todo.archived) return;
@@ -122,9 +142,32 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
     }
   };
 
+  const reminderUnavailable = todo.completed || todo.archived || workflowStatus === "DONE" ? "완료하거나 보관한 할 일에는 알림을 정할 수 없습니다."
+    : workflowError ? "알림 정보를 불러오지 못해 지금은 바꿀 수 없습니다." : "";
+  const failReminder = (message: string) => { setReminderError(message); reminderInputRef.current?.focus(); };
+  const saveReminder = async () => {
+    const remindAt = reminder.at ? new Date(reminder.at).toISOString() : null;
+    await api(`/api/todos/${todo.id}/reminder`, { method: "PUT", ...jsonBody({ remindAt, deliveryMode: reminder.delivery }) });
+    setReminder(remindAt ? { remindAt, status: "PENDING", sentAt: null, deliveryMode: reminder.delivery } : null);
+  };
+
   const saveTodo = async () => {
-    if (!title.trim() || saving) return;
+    if (!title.trim() || saving || !parsedEstimate.valid) return;
+    setReminderError("");
+    const saveReminderToo = Boolean(workflow) && !reminderUnavailable && reminderChanged(reminder, savedReminder);
+    // A half-typed date reads as empty, which would silently remove or skip the reminder.
+    if (!reminderUnavailable && reminderInputRef.current?.validity.badInput) { failReminder("알림 날짜와 시각을 모두 입력하세요."); return; }
+    if (saveReminderToo && reminder.at && new Date(reminder.at).getTime() <= Date.now()) { failReminder(REMINDER_PAST_ERROR); return; }
     setSaving(true);
+    if (saveReminderToo) {
+      // First, because saving the Todo can close this dialog and hide a failure.
+      try { await saveReminder(); }
+      catch (cause) {
+        setSaving(false);
+        failReminder(`알림을 저장하지 못했습니다. 다른 변경도 아직 저장하지 않았습니다. ${cause instanceof Error ? cause.message : ""}`.trim());
+        return;
+      }
+    }
     setReferenceError("");
     try {
       const nextFields: Partial<Todo> = {
@@ -135,6 +178,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
         ...(milestones.length || projectId !== (todo.projectId ?? "") ? { milestoneId: milestoneId || undefined } : {}),
         date: planningState === "SCHEDULED" ? resolveTodoScheduledDate(date, todo.date, todayKey()) : UNSCHEDULED_DATE,
         dueDate: dueDate || undefined,
+        estimateMinutes: parsedEstimate.minutes,
         blockReason: blockReason.trim() || undefined,
         unblockCondition: unblockCondition.trim() || undefined,
         priority,
@@ -212,6 +256,23 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
           )}
           <label className="space-y-1 text-xs font-medium text-ui-muted">마감일<input className="field" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
 
+          <div className="sm:col-span-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-ui-muted">예상 시간<input className="field w-20" type="text" inputMode="numeric" value={estimate}
+                onChange={(event) => setEstimate(event.target.value)} placeholder="미입력" aria-label="예상 시간(분)"
+                aria-invalid={!parsedEstimate.valid} aria-describedby={parsedEstimate.valid ? undefined : "todo-edit-estimate-error"} />분</label>
+              <div className="todo-detail-quick-bar" role="group" aria-label="예상 시간 빠른 선택">
+                {ESTIMATE_PRESETS.map((minutes) => <button key={minutes} type="button" className="todo-detail-quick-chip"
+                  aria-pressed={parsedEstimate.minutes === minutes} onClick={() => setEstimate(String(minutes))}>{formatMinutes(minutes)}</button>)}
+                {estimate ? <button type="button" className="todo-detail-quick-chip" onClick={() => setEstimate("")}>지우기</button> : null}
+              </div>
+            </div>
+            {parsedEstimate.valid ? null : <p id="todo-edit-estimate-error" role="alert" className="mt-1 text-xs font-semibold text-danger">{ESTIMATE_ERROR}</p>}
+          </div>
+          <TodoReminderField inputRef={reminderInputRef} draft={reminder} onChange={(next) => { setReminderDraft(next); setReminderError(""); }}
+            desktop={desktopReminders} discordConfigured={discordConfigured} loading={!workflow} unavailable={reminderUnavailable}
+            status={reminderChanged(reminder, savedReminder) ? "" : reminderStatus(workflow?.reminder ?? null, Date.now())} error={reminderError} />
+
           <label className="space-y-1 text-xs font-medium text-ui-muted">우선순위<select className="field" value={priority} onChange={(event) => setPriority(event.target.value as TodoPriority)}><option value="LOW">낮음</option><option value="MEDIUM">보통</option><option value="HIGH">높음</option></select></label>
           <label className="space-y-1 text-xs font-medium text-ui-muted">카테고리<select className="field" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">미분류</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
 
@@ -283,7 +344,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
           {referenceError ? <p className="mt-1.5 text-xs font-semibold text-danger" role="alert">{referenceError}</p> : null}
         </details>
 
-        <TodoWorkflowPanel todo={todo} />
+        <TodoWorkflowPanel todo={todo} source={workflowSource} />
 
         {actions?.addTodo && !todo.archived ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -297,7 +358,7 @@ export function TodoEditModal({ todo, categories = [], projects = [], milestones
         <div className="todo-edit-footer sticky -bottom-4 z-10 -mx-5 mt-5 flex flex-col-reverse gap-2 border-t border-ui-divider bg-ui-surface px-5 pb-4 pt-3 sm:flex-row sm:items-center sm:justify-end">
           <span className="hidden text-xs text-ui-muted sm:mr-auto sm:inline">Ctrl+Enter로 저장</span>
           <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>취소</button>
-          <button type="submit" className="btn-primary" disabled={!title.trim() || saving}>{saving ? "저장 중..." : "저장"}</button>
+          <button type="submit" className="btn-primary" disabled={!title.trim() || saving || !parsedEstimate.valid}>{saving ? "저장 중..." : "저장"}</button>
         </div>
       </form>
     </Modal>

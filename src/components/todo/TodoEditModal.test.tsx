@@ -16,6 +16,19 @@ describe("todo edit dialog", () => {
     expect(html).toContain("마감일");
   });
 
+  it("offers an optional estimate with presets", () => {
+    const html = renderToStaticMarkup(<TodoEditModal todo={todo} onClose={noop} onSave={noop} />);
+    expect(html).toContain('aria-label="예상 시간(분)"');
+    expect(html).toContain(">1시간</button>");
+  });
+
+  it("keeps the reminder next to the dates instead of inside the collapsed section", () => {
+    const html = renderToStaticMarkup(<TodoEditModal todo={todo} onClose={noop} onSave={noop} />);
+    expect(html.indexOf('aria-label="알림 시각"')).toBeGreaterThan(html.indexOf("마감일"));
+    expect(html.indexOf('aria-label="알림 시각"')).toBeLessThan(html.indexOf("우선순위"));
+    expect(html).not.toContain("개별 알림");
+  });
+
   it("offers a memo field with a 5000 character limit", () => {
     const html = renderToStaticMarkup(<TodoEditModal todo={todo} onClose={noop} onSave={noop} />);
     expect(html).toMatch(/메모\s*<textarea[^>]*maxLength="5000"/i);

@@ -95,3 +95,16 @@ todoWorkflowRoutes.get("/desktop/reminders", async (c) => {
     .bind(c.get("userId"), new Date(now - 24 * 60 * 60_000).toISOString(), new Date(now).toISOString()).all();
   return c.json({ reminders: due.results });
 });
+
+// Reminders nobody confirmed: Discord marks its own as SENT, and Windows toasts are never recorded.
+// Discord is checked every five minutes, so its reminders get ten before they count as passed.
+todoWorkflowRoutes.get("/reminders/passed", async (c) => {
+  const now = Date.now(), iso = (ago: number) => new Date(now - ago).toISOString();
+  const passed = await c.env.DB.prepare(`SELECT r.id, r.todo_id AS todoId, t.title, r.remind_at AS remindAt, r.delivery_mode AS deliveryMode
+    FROM todo_reminders r JOIN todos t ON t.id = r.todo_id AND t.user_id = r.user_id
+    WHERE r.user_id = ? AND r.status = 'PENDING' AND t.completed = 0 AND t.archived = 0
+      AND r.remind_at > ? AND r.remind_at <= CASE r.delivery_mode WHEN 'DESKTOP' THEN ? ELSE ? END
+    ORDER BY r.remind_at DESC LIMIT 50`)
+    .bind(c.get("userId"), iso(7 * 24 * 60 * 60_000), iso(0), iso(10 * 60_000)).all();
+  return c.json({ reminders: passed.results });
+});

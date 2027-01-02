@@ -96,6 +96,21 @@ try {
   const routineTodos = expectStatus(await request("/api/todos?projectId=" + entityProject.id + "&limit=100"), 200, "Read routine Todos").todos;
   assert.equal(routineTodos.find(todo => todo.title === "Routine inherited default").categoryId, defaultCategory.id);
   assert.equal(routineTodos.find(todo => todo.title === "Routine explicit category").categoryId, explicitCategory.id);
+  const estimated = routineTodos.find(todo => todo.title === "Routine inherited default");
+  assert.equal(estimated.estimateMinutes, 25, "Routine estimate must reach the Todo");
+  const estimatePath = `/api/todos/${estimated.id}`;
+  const estimateBody = { title: "Renamed by older app", date: today, projectId: entityProject.id, categoryId: defaultCategory.id };
+  assert.equal(expectStatus(await request(estimatePath, "PUT", estimateBody), 200, "Older app update without estimate").todo.estimateMinutes, 25);
+  assert.equal(expectStatus(await request(estimatePath, "PUT", { ...estimateBody, estimateMinutes: 90 }), 200, "Change estimate").todo.estimateMinutes, 90);
+  for (const estimateMinutes of [0, 1441, 1.5]) expectStatus(await request(estimatePath, "PUT", { ...estimateBody, estimateMinutes }), 400, "Reject invalid estimate");
+  expectStatus(await request("/api/todos/bulk-copy", "POST", { ids: [estimated.id], date: "2026-10-09" }), 200, "Copy estimated Todo");
+  const copies = expectStatus(await request("/api/todos?date=2026-10-09&limit=100"), 200, "Read copied Todo").todos;
+  assert.equal(copies.find(todo => todo.title === estimateBody.title).estimateMinutes, 90);
+  const estimateExport = expectStatus(await request("/api/backup/export"), 200, "Export estimated Todo");
+  assert.equal(estimateExport.todos.find(todo => todo.id === estimated.id).estimateMinutes, 90);
+  assert.equal(expectStatus(await request(estimatePath, "PUT", { ...estimateBody, estimateMinutes: null }), 200, "Clear estimate").todo.estimateMinutes, undefined);
+  const offlineEstimateId = randomUUID();
+  assert.equal(expectStatus(await request("/api/offline/todos/" + offlineEstimateId, "PUT", { ...input, title: "Offline estimate", estimateMinutes: 45 }), 201, "Offline create with estimate").todo.estimateMinutes, 45);
   const entityMemo = expectStatus(await request("/api/memos", "POST", { title: "Phase 2 memo", content: "memo icon", color: "#6366f1", icon: "lucide:BookOpen" }), 201, "Create memo icon").memo;
   assert.equal(entityMemo.icon, "lucide:BookOpen");
   expectStatus(await request("/api/memos/" + entityMemo.id, "PUT", { content: "legacy update" }), 200, "Legacy memo update preserves icon");
@@ -175,6 +190,16 @@ try {
   const templateWrite = expectStatus(await request(`/api/task-templates/${savedTemplate.id}`, "PUT", savedTemplate), 200, "Sync a todo template");
   assert.ok(templateWrite.items.some(item => item.id === savedTemplate.id));
   expectStatus(await request(`/api/task-templates/${savedTemplate.id}`, "DELETE"), 200, "Remove the synced todo template");
+
+  const soon = new Date(Date.now() + 1500).toISOString();
+  expectStatus(await request(`/api/todos/${inherited.id}/reminder`, "PUT", { remindAt: soon, deliveryMode: "DESKTOP" }), 200, "Schedule a Windows reminder");
+  expectStatus(await request(`/api/todos/${overridden.id}/reminder`, "PUT", { remindAt: soon, deliveryMode: "DISCORD" }), 200, "Schedule a Discord reminder");
+  const passedIds = async (label) => expectStatus(await request("/api/reminders/passed"), 200, label).reminders.map(reminder => reminder.todoId);
+  assert.deepEqual(await passedIds("Future reminders have not passed"), []);
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  assert.deepEqual(await passedIds("Windows reminder passed, Discord still has time to deliver"), [inherited.id]);
+  expectStatus(await request(`/api/todos/${inherited.id}/reminder`, "PUT", { remindAt: null }), 200, "Remove the passed reminder");
+  assert.deepEqual(await passedIds("Removed reminder is not listed"), []);
 
   const calendar = expectStatus(await request("/api/calendar/feed", "POST", { includeTimeEntries: false }), 201, "Create a private calendar link");
   const calendarPath = new URL(calendar.url).pathname;

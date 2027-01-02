@@ -16,11 +16,13 @@ import { TodoForm } from "../components/todo/TodoForm";
 import { TodoRow } from "../components/todo/TodoRow";
 import { differenceInCalendarDays } from "date-fns";
 import { formatKoreanDate, parseDateKey, PLANNER_DAY_START_HOUR, toDateKey, todayKey } from "../lib/date";
+import { describeWorkload } from "../lib/estimate";
 import { formatCompletionRate } from "../lib/todo";
 import type { OverdueTodoImportMode, OverdueTodoImportResult } from "../lib/todoRecovery";
 import type { Category } from "../types/category";
 import type { Project } from "../types/project";
 import { TargetTimerButton } from "../components/timer/TargetTimerButton";
+import { useTimeTracking } from "../components/timer/TimeTrackingContext";
 import type { Todo, TodoInput } from "../types/todo";
 
 type TodayPageProps = {
@@ -204,6 +206,9 @@ export function TodayPage({
   const activeTodos = useMemo(() => visibleTodos.filter((todo) => !todo.completed), [visibleTodos]);
   const completedTodos = useMemo(() => visibleTodos.filter((todo) => todo.completed), [visibleTodos]);
   const hasTodayTodos = todayTodos.length > 0;
+  // Always the whole day, regardless of the category filter: it answers "does today fit?".
+  const goalMinutes = useTimeTracking()?.dailyGoalMinutes ?? 0;
+  const workload = useMemo(() => describeWorkload(todayTodos, goalMinutes), [todayTodos, goalMinutes]);
   // Preselect the active filter, but allow an explicit category choice in the inline composer.
   const inlineCategoryId = activeCategoryId === "all" || activeCategoryId === "uncategorized" ? "" : activeCategoryId;
 
@@ -363,6 +368,11 @@ export function TodayPage({
             <div className="today-task-heading">
               <h3 className="text-[16px] font-semibold tracking-tight text-ui-text">오늘 할 일</h3>
               {activeTodos.length > 1 ? <span className="today-task-count tabular-nums">{activeTodos.length}개 남음</span> : null}
+              {workload ? (
+                <p className="today-workload tabular-nums">
+                  {workload.summary}{workload.over ? <> · <strong>{workload.over}</strong></> : null}
+                </p>
+              ) : null}
             </div>
             {hasTodayTodos ? (
               <div className="today-category-nav border-b border-ui-divider bg-ui-canvas py-1">

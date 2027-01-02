@@ -10,6 +10,8 @@ import { ErrorBanner, ErrorState, LoadingState } from "./components/common/Loadi
 import { Modal } from "./components/common/Modal";
 import { TodoEditModal } from "./components/todo/TodoEditModal";
 import { Header } from "./components/layout/Header";
+import { PassedRemindersMenu } from "./components/layout/PassedRemindersMenu";
+import { usePassedReminders } from "./hooks/usePassedReminders";
 import { Sidebar, type AppView } from "./components/layout/Sidebar";
 import { DayCloseModal, type DayCloseDecision } from "./components/today/DayCloseModal";
 import { TodoForm } from "./components/todo/TodoForm";
@@ -283,6 +285,8 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
     navigateToView(view);
   };
 
+  const passedReminders = usePassedReminders(planner.allTodos, !planner.connectionError);
+
   const clearOpenedSearchTarget = useCallback((kind: "메모" | "프로젝트") => {
     if (kind === "메모") setSearchMemoId(null);
     else setSearchProjectId(null);
@@ -431,6 +435,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
     <TodoQuickActionsProvider updateTodo={updateTodoWithUndo} addTodo={planner.addTodo} snoozeTodo={snoozeTodo} projects={planner.projects} categories={planner.categories}>
       <div className="min-h-screen pb-20 sm:pb-0">
         <Header storageStatus={planner.connectionError ? "offline" : "server"} onLogout={onLogout} onQuickAdd={openQuickAdd} onSearch={openSearch} activeView={activeView}
+          reminders={<PassedRemindersMenu items={passedReminders.items} onSeen={passedReminders.markSeen} onOpen={(id) => openSearchResult("Todo", id)} activeView={activeView} />}
           onOpenMini={desktop ? () => {
             setMiniError("");
             void invoke("desktop_open_mini").catch(() => setMiniError("미니 창을 열지 못했습니다."));
@@ -454,7 +459,7 @@ function App({ onLogout }: { onLogout: () => Promise<void> }) {
         {showCommandPalette ? <CommandPalette onClose={() => setShowCommandPalette(false)} onNavigate={changeView} onQuickAdd={openQuickAdd} onNewMemo={() => { setSearchMemoId("__new_memo__"); setSearchTodoId(null); setSearchProjectId(null); navigateToView("memo"); }} onWeek={() => navigateToView("calendar", "week")} onStartTodo={timeTracking.busy || timeTracking.active ? undefined : (id) => { void timeTracking.start(id); }} onDayClose={() => setShowDayClose(true)} onStopTimer={timeTracking.active && !timeTracking.busy ? () => { void timeTracking.stop(); } : undefined} onOpenItem={openSearchResult} todos={planner.allTodos} memos={planner.memos} projects={planner.projects} /> : null}
 
         {showQuickAdd ? (
-          <Modal title="빠른 Todo 추가" description="Ctrl+Shift+K · 내일 · !high · @프로젝트 · +카테고리 · due:2026-08-20 같은 빠른 문법을 사용할 수 있습니다." onClose={() => setShowQuickAdd(false)}>
+          <Modal title="빠른 Todo 추가" description="Ctrl+Shift+K · 다음주 금요일 · 오후 3시 · 30분 · !high · @프로젝트 · +카테고리 · due:내일 같은 빠른 문법을 사용할 수 있습니다." onClose={() => setShowQuickAdd(false)}>
             <TodoForm compact submitLabel="Todo 추가" categories={planner.categories} projects={planner.activeProjects} onAdd={async (input) => { const created = await planner.addTodo(input); if (created) setShowQuickAdd(false); return created; }} />
           </Modal>
         ) : null}
