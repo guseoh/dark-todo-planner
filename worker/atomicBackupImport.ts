@@ -3,7 +3,7 @@ import { BACKUP_VERSION, BackupFormatError, SUPPORTED_BACKUP_VERSIONS } from "./
 import { restoreRound2Backup } from "./backupRound2";
 import { validateFullRestoreBackup } from "./backupRestoreValidation";
 import { addBulkInsert, planCoreBackupImport } from "./routes/backup";
-import { parseRoutineDays } from "./routes/routines";
+import { parseRoutineSchedule } from "./routineSchedule";
 import type { Bindings, Variables } from "./types";
 import { nowIso } from "./utils";
 
@@ -57,10 +57,10 @@ export async function planAtomicFullBackupRestore(env: Bindings, userId: string,
     env.DB.prepare("DELETE FROM routine_template_items WHERE routine_id IN (SELECT id FROM routine_templates WHERE user_id = ?)").bind(userId),
     env.DB.prepare("DELETE FROM routine_templates WHERE user_id = ?").bind(userId),
   );
-  addBulkInsert(env, statements, "routine_templates", ["id", "user_id", "name", "description", "created_at", "updated_at", "auto_run_days"],
+  addBulkInsert(env, statements, "routine_templates", ["id", "user_id", "name", "description", "created_at", "updated_at", "auto_run_days", "repeat_kind", "repeat_anchor", "repeat_month_day", "paused"],
     routines.map((r) => {
-      const days = parseRoutineDays(r.autoRunDays);
-      return [text(r.id, 120), userId, text(r.name, 80), text(r.description, 500) || null, timestamp(r.createdAt, now), timestamp(r.updatedAt, now), days.length ? JSON.stringify(days) : null];
+      const { autoRunDays: days, repeatKind, repeatAnchor, repeatMonthDay, paused } = parseRoutineSchedule(r);
+      return [text(r.id, 120), userId, text(r.name, 80), text(r.description, 500) || null, timestamp(r.createdAt, now), timestamp(r.updatedAt, now), days.length ? JSON.stringify(days) : null, repeatKind, repeatAnchor, repeatMonthDay, Number(paused)];
     }));
   addBulkInsert(env, statements, "routine_template_items",
     ["id", "routine_id", "title", "priority", "project_id", "category_id", "estimate_minutes", "sort_order", "created_at", "updated_at"],

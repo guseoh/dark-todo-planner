@@ -94,7 +94,7 @@ export function DayCloseModal({ todos, recordTodos = todos, completedCount, onCl
       if (result.ok) { onClose(); return; }
       setError(result.message || "하루 마감 처리를 완료하지 못했습니다.");
     } catch {
-      setError("회고 또는 Todo를 저장하지 못했습니다. 입력은 유지됩니다. 연결을 확인하고 다시 시도하세요.");
+      setError("회고 또는 할 일을 저장하지 못했습니다. 입력은 유지됩니다. 연결을 확인하고 다시 시도하세요.");
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -110,7 +110,7 @@ export function DayCloseModal({ todos, recordTodos = todos, completedCount, onCl
     <>
     <Modal
       title="오늘 정리"
-      description={`미완료 Todo ${todos.length}개를 검토합니다. 기본값은 오늘 유지이며, 명시적으로 선택한 항목만 이동합니다. 내일은 ${formatKoreanDate(tomorrow, "M월 d일 EEEE")}입니다.`}
+      description={`미완료 할 일 ${todos.length}개를 검토합니다. 기본값은 오늘 유지이며, 명시적으로 선택한 항목만 이동합니다. 내일은 ${formatKoreanDate(tomorrow, "M월 d일 EEEE")}입니다.`}
       onClose={saving ? () => undefined : onClose}
       size="lg"
     >
@@ -121,14 +121,37 @@ export function DayCloseModal({ todos, recordTodos = todos, completedCount, onCl
             <MoonStar size={17} className="text-accent-300" />
             <div>
               <p className="text-sm font-bold text-ink-100">미완료 {todos.length}개</p>
-              <p className="text-[11px] text-ink-500">변경할 항목만 확정 후 서버에 반영합니다.</p>
+              <p className="text-xs text-ink-500">변경할 항목만 확정 후 서버에 반영합니다.</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className="btn-secondary px-2.5 text-xs" disabled={!todos.length || saving} onClick={() => setAll("TOMORROW")}>모두 내일</button>
-            <button type="button" className="btn-secondary px-2.5 text-xs" disabled={!todos.length || saving} onClick={() => setAll("SOMEDAY")}>모두 Someday</button>
+            <button type="button" className="btn-secondary px-2.5 text-xs" disabled={!todos.length || saving} onClick={() => setAll("SOMEDAY")}>모두 언젠가</button>
             <button type="button" className="btn-secondary px-2.5 text-xs" disabled={!todos.length || saving} onClick={() => setAll("KEEP")}>모두 유지</button>
           </div>
+        </div>
+
+        {todos.length ? null : <p className="text-xs text-ui-muted">남은 할 일이 없습니다. 회고만 저장할 수 있습니다.</p>}
+        <div className="max-h-[min(38vh,22rem)] space-y-2 overflow-y-auto pr-1">
+          {todos.map((todo) => (
+            <div key={todo.id} className="flex flex-col gap-2 rounded-lg border border-ink-800 bg-ink-950/25 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink-100">{todo.title}</p>
+                <p className="mt-0.5 text-xs text-ink-500">{todo.category?.name || "미분류"}</p>
+              </div>
+              <select
+                className="field min-h-9 shrink-0 py-1.5 text-xs sm:w-40"
+                value={decisions[todo.id] || "KEEP"}
+                onChange={(event) => setDecisions((current) => ({ ...current, [todo.id]: event.target.value as DayCloseDecision }))}
+                disabled={saving}
+                aria-label={`“${todo.title}” 오늘 정리 처리`}
+              >
+                <option value="TOMORROW">내일로 이동</option>
+                <option value="SOMEDAY">언젠가</option>
+                <option value="KEEP">오늘 유지</option>
+              </select>
+            </div>
+          ))}
         </div>
 
         <div className="rounded-lg border border-ink-700/70 bg-ink-950/45 p-3">
@@ -176,31 +199,8 @@ export function DayCloseModal({ todos, recordTodos = todos, completedCount, onCl
           ) : null}
         </div>
 
-        {todos.length ? null : <p className="text-xs text-ui-muted">남은 할 일이 없습니다. 회고만 저장할 수 있습니다.</p>}
-        <div className="max-h-[min(56vh,34rem)] space-y-2 overflow-y-auto pr-1">
-          {todos.map((todo) => (
-            <div key={todo.id} className="flex flex-col gap-2 rounded-lg border border-ink-800 bg-ink-950/25 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink-100">{todo.title}</p>
-                <p className="mt-0.5 text-[11px] text-ink-500">{todo.category?.name || "미분류"}</p>
-              </div>
-              <select
-                className="field min-h-9 shrink-0 py-1.5 text-xs sm:w-40"
-                value={decisions[todo.id] || "KEEP"}
-                onChange={(event) => setDecisions((current) => ({ ...current, [todo.id]: event.target.value as DayCloseDecision }))}
-                disabled={saving}
-                aria-label={`“${todo.title}” 오늘 정리 처리`}
-              >
-                <option value="TOMORROW">내일로 이동</option>
-                <option value="SOMEDAY">Someday</option>
-                <option value="KEEP">오늘 유지</option>
-              </select>
-            </div>
-          ))}
-        </div>
-
         <div className="flex flex-col gap-2 border-t border-ink-700/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-ink-500">내일 {tomorrowCount} · Someday {somedayCount} · 유지 {keepCount}</p>
+          <p className="text-xs text-ink-500">내일 {tomorrowCount} · 언젠가 {somedayCount} · 유지 {keepCount}</p>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary" disabled={saving} onClick={onClose}>취소</button>
             <button type="button" className="btn-primary" disabled={saving || dayChanged || (!changesCount && !noteDirty)} onClick={() => void apply()}>{saving ? "저장 중..." : changesCount ? `선택한 ${changesCount}개 반영${noteDirty ? " + 회고 저장" : ""}` : noteDirty ? "회고 저장" : "선택한 0개 반영"}</button>

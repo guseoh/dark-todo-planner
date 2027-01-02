@@ -6,7 +6,7 @@ type ProgressBarProps = {
   ariaLabel?: string;
 };
 
-export function ProgressBar({ value, label, empty = false, emptyLabel = "등록된 Todo 없음", ariaLabel }: ProgressBarProps) {
+export function ProgressBar({ value, label, empty = false, emptyLabel = "등록된 할 일 없음", ariaLabel }: ProgressBarProps) {
   const normalized = Math.min(100, Math.max(0, value));
 
   if (empty) {

@@ -29,6 +29,10 @@ export const routineTemplates = sqliteTable("routine_templates", {
   name: text("name").notNull(),
   description: text("description"),
   autoRunDays: text("auto_run_days"),
+  repeatKind: text("repeat_kind", { enum: ["WEEKLY", "BIWEEKLY", "MONTHLY"] }).notNull().default("WEEKLY"),
+  repeatAnchor: text("repeat_anchor"),
+  repeatMonthDay: integer("repeat_month_day"),
+  paused: integer("paused", { mode: "boolean" }).notNull().default(false),
   ...timestamps,
 }, (table) => [index("routine_templates_user_updated_idx").on(table.userId, table.updatedAt)]);
 

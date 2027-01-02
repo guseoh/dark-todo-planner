@@ -152,16 +152,34 @@ timeTrackingRoutes.post("/timer/start", async (c) => {
   });
 });
 
+// `endedAt` ends the measurement in the past (time away from the PC); `resumeAt` keeps the same target running from then on.
+const stopSchema = z.object({ startedAt: isoInstant, endedAt: isoInstant, resumeAt: isoInstant.optional() });
+const TIMER_CHANGED = "다른 창에서 타이머가 변경됐습니다. 다시 확인해 주세요.";
+
 timeTrackingRoutes.post("/timer/stop", async (c) => {
+  const body = await c.req.text();
+  const input = body ? stopSchema.parse(JSON.parse(body)) : null;
   const userId = c.get("userId"); const db = c.env.DB;
   const active = await getActive(db, userId);
+  if (input && (!active || Date.parse(input.startedAt) !== Date.parse(active.started_at))) return c.json({ message: TIMER_CHANGED }, 409);
   if (!active) return c.json({ activeTimer: null, timeEntries: [], serverNow: nowIso() });
   const nowMs = Date.now(); const now = new Date(nowMs).toISOString();
-  const finished = finalizeRange(Date.parse(active.started_at), nowMs);
+  const startedMs = Date.parse(active.started_at);
+  const endedMs = input ? Date.parse(input.endedAt) : nowMs;
+  const resumeMs = input?.resumeAt ? Date.parse(input.resumeAt) : null;
+  // Browser clocks can run slightly ahead of the server.
+  if (endedMs < startedMs || Math.max(endedMs, resumeMs ?? 0) > nowMs + 60_000 || (resumeMs !== null && resumeMs < endedMs)) {
+    return c.json({ message: "측정을 끝낼 시각을 다시 확인해 주세요." }, 400);
+  }
+  const finished = finalizeRange(startedMs, endedMs);
   const inserted = insertSegments(db, userId, activeMeta(active), finished.segments, now, active.started_at);
-  const written = await db.batch([...inserted.statements, db.prepare("DELETE FROM active_timers WHERE user_id = ? AND started_at = ?").bind(userId, active.started_at)]);
-  if (written[written.length - 1].meta.changes !== 1) return c.json({ message: "다른 창에서 타이머가 변경됐습니다. 다시 확인해 주세요." }, 409);
-  return c.json({ activeTimer: null, timeEntries: await loadEntries(db, userId, inserted.ids), capped: finished.capped, discarded: finished.discarded, serverNow: now });
+  // The start time identifies a running timer, so a resumed one must differ from the one it replaces.
+  const resumedAt = resumeMs === null ? null : new Date(Math.max(resumeMs, startedMs + 1)).toISOString();
+  const written = await db.batch([...inserted.statements, resumedAt
+    ? db.prepare("UPDATE active_timers SET started_at = ? WHERE user_id = ? AND started_at = ?").bind(resumedAt, userId, active.started_at)
+    : db.prepare("DELETE FROM active_timers WHERE user_id = ? AND started_at = ?").bind(userId, active.started_at)]);
+  if (written[written.length - 1].meta.changes !== 1) return c.json({ message: TIMER_CHANGED }, 409);
+  return c.json({ activeTimer: resumedAt ? serializeActive({ ...active, started_at: resumedAt }) : null, timeEntries: await loadEntries(db, userId, inserted.ids), capped: finished.capped, discarded: finished.discarded, serverNow: now });
 });
 
 timeTrackingRoutes.get("/time-entries", async (c) => {
@@ -262,6 +280,13 @@ timeTrackingRoutes.delete("/time-entries/:id", async (c) => {
 });
 
 const optionalRange = z.object({ from: dateKey.optional(), to: dateKey.optional() });
+
+/** Everything ever measured on one Todo, to compare with its estimate. */
+timeTrackingRoutes.get("/time-summary/todos/:id", async (c) => {
+  const row = await c.env.DB.prepare("SELECT COALESCE(SUM(duration_minutes), 0) AS minutes FROM focus_sessions WHERE user_id = ? AND mode = 'FOCUS' AND todo_id = ?")
+    .bind(c.get("userId"), c.req.param("id")).first<{ minutes: number }>();
+  return c.json({ minutes: Number(row?.minutes ?? 0) });
+});
 
 /** Cumulative measured minutes per project (all time, or within a planner-date range). */
 timeTrackingRoutes.get("/time-summary", async (c) => {

@@ -8,6 +8,8 @@ import { PageHeader } from "../components/common/PageHeader";
 import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { SelectField } from "../components/ui/SelectField";
 import { CalendarExportCard } from "../components/settings/CalendarExportCard";
+import { ApiTokenCard } from "../components/settings/ApiTokenCard";
+import { ExternalCalendarCard } from "../components/settings/ExternalCalendarCard";
 import { CalendarFeedCard } from "../components/settings/CalendarFeedCard";
 import { ExportPanel } from "../components/settings/ExportPanel";
 import { BackupRestoreCard } from "../components/settings/BackupRestoreCard";
@@ -186,7 +188,7 @@ export function SettingsPage({
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">사용 모드</dt><dd className="mt-1 text-sm font-bold text-ink-100">개인 전용</dd></div>
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">저장소</dt><dd className="mt-1 text-sm font-bold text-ink-100">{import.meta.env.VITE_TERN_QA === "1" ? "QA 메모리 데이터" : "클라우드 동기화"}</dd></div>
           <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">하루 시작 시각</dt><dd className="mt-1 text-sm font-bold text-ink-100">오전 3시</dd></div>
-          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">Discord Todo 알림</dt><dd className="mt-1 text-sm font-bold tabular-nums text-ink-100">매일 {formatReportTime(plannerSettings.reminderSendMinute ?? 1260)} 일일 리포트</dd><p className="mt-1 text-xs text-ink-400">개별 Todo 예약 알림은 별도로 동작합니다.</p></div>
+          <div className="border-b border-ink-700/35 px-1 py-3"><dt className="text-xs font-semibold text-ink-500">Discord 할 일 알림</dt><dd className="mt-1 text-sm font-bold tabular-nums text-ink-100">매일 {formatReportTime(plannerSettings.reminderSendMinute ?? 1260)} 일일 리포트</dd><p className="mt-1 text-xs text-ink-400">개별 할 일 예약 알림은 별도로 동작합니다.</p></div>
         </dl>
       </section>
 
@@ -197,7 +199,7 @@ export function SettingsPage({
       {section === "automation" ? (
       <div id="settings-panel-automation" role="tabpanel" aria-labelledby="settings-tab-automation" tabIndex={0} className="space-y-4">
       <section className="app-card py-4" aria-labelledby="automation-settings-title">
-        <div className="flex items-center gap-2"><RefreshCw size={18} className="text-accent-300" /><h3 id="automation-settings-title" className="text-base font-bold text-ink-100">Todo 자동화</h3></div>
+        <div className="flex items-center gap-2"><RefreshCw size={18} className="text-accent-300" /><h3 id="automation-settings-title" className="text-base font-bold text-ink-100">할 일 자동화</h3></div>
         <p className="mt-1 text-xs text-ink-400">기본값은 꺼짐입니다. 필요한 자동화만 직접 켤 수 있습니다.</p>
         <div className="mt-3 settings-option-list">
           <label className={optionCardClass(draft.carryOverEnabled)}>
@@ -206,18 +208,18 @@ export function SettingsPage({
           </label>
           <label className={optionCardClass(draft.autoArchiveCompleted)}>
             <input type="checkbox" className="settings-toggle" checked={draft.autoArchiveCompleted} onChange={(event) => setDraft((current) => ({ ...current, autoArchiveCompleted: event.target.checked }))} />
-            <span><span className="block text-sm font-bold text-ink-100">완료 Todo 자동 보관</span><span className="mt-1 block text-xs text-ink-400">완료 처리된 Todo를 자동으로 보관합니다. 설정을 켠 뒤 앱을 열면 기존 완료 Todo도 정리합니다.</span></span>
+            <span><span className="block text-sm font-bold text-ink-100">완료 할 일 자동 보관</span><span className="mt-1 block text-xs text-ink-400">완료 처리된 할 일을 자동으로 보관합니다. 설정을 켠 뒤 앱을 열면 기존 완료 할 일도 정리합니다.</span></span>
           </label>
         </div>
       </section>
 
       <section className="app-card py-4" aria-labelledby="reminder-settings-title">
         <div className="flex items-center gap-2"><BellRing size={18} className="text-accent-300" /><h3 id="reminder-settings-title" className="text-base font-bold text-ink-100">Discord 일일 리포트</h3></div>
-        <p className="mt-1 text-xs text-ink-400">한국 시간 기준 발송 시각과 알림 대상을 설정합니다. 하루 한 번 발송하며 개별 Todo 예약 알림에는 영향을 주지 않습니다.</p>
+        <p className="mt-1 text-xs text-ink-400">한국 시간 기준 발송 시각과 알림 대상을 설정합니다. 하루 한 번 발송하며 개별 할 일 예약 알림에는 영향을 주지 않습니다.</p>
         <div className="mt-3 settings-option-list">
-          <label className={optionCardClass(draft.reminderTodayEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderTodayEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderTodayEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">오늘 미완료 Todo</span><span className="mt-1 block text-xs text-ink-400">오늘 예정된 미완료 작업을 알림에 포함합니다.</span></span></label>
-          <label className={optionCardClass(draft.reminderOverdueEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderOverdueEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderOverdueEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">마감 초과 Todo</span><span className="mt-1 block text-xs text-ink-400">마감일이 지난 미완료 작업도 함께 알립니다.</span></span></label>
-          <label className={optionCardClass(draft.reminderDueSoonEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderDueSoonEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderDueSoonEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">곧 마감되는 Todo</span><span className="mt-1 block text-xs text-ink-400">오늘부터 지정한 기간 안에 마감되는 Todo를 포함합니다.</span></span></label>
+          <label className={optionCardClass(draft.reminderTodayEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderTodayEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderTodayEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">오늘 미완료 할 일</span><span className="mt-1 block text-xs text-ink-400">오늘 예정된 미완료 작업을 알림에 포함합니다.</span></span></label>
+          <label className={optionCardClass(draft.reminderOverdueEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderOverdueEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderOverdueEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">마감 초과 할 일</span><span className="mt-1 block text-xs text-ink-400">마감일이 지난 미완료 작업도 함께 알립니다.</span></span></label>
+          <label className={optionCardClass(draft.reminderDueSoonEnabled)}><input type="checkbox" className="settings-toggle" checked={draft.reminderDueSoonEnabled} onChange={(event) => setDraft((current) => ({ ...current, reminderDueSoonEnabled: event.target.checked }))} /><span><span className="block text-sm font-bold text-ink-100">곧 마감되는 할 일</span><span className="mt-1 block text-xs text-ink-400">오늘부터 지정한 기간 안에 마감되는 할 일을 포함합니다.</span></span></label>
           <label className={`settings-option-range ${draft.reminderDueSoonEnabled ? "" : "opacity-65"}`}>마감 임박 기간<input className="field mt-2" type="number" min="1" max="14" value={draft.reminderDueSoonDays} onChange={(event) => setDraft((current) => ({ ...current, reminderDueSoonDays: Math.min(14, Math.max(1, Number(event.target.value) || 1)) }))} disabled={!draft.reminderDueSoonEnabled} /><span className="mt-1 block text-xs font-normal text-ink-400">1~14일 사이에서 설정합니다.</span></label>
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -265,6 +267,8 @@ export function SettingsPage({
       <div id="settings-panel-data" role="tabpanel" aria-labelledby="settings-tab-data" tabIndex={0} className="space-y-4">
       <CalendarExportCard />
       {import.meta.env.VITE_TERN_QA !== "1" ? <CalendarFeedCard /> : null}
+      <ExternalCalendarCard />
+      <ApiTokenCard />
       <BackupRestoreCard onRestored={async () => { await onTodosCreated(); }} />
       <ExportPanel todos={todos} projects={projects} goals={goals} memos={memos} />
 

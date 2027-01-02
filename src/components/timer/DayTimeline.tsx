@@ -92,7 +92,7 @@ export function DayTimeline({ date, categories, todos }: { date: string; categor
           </div>
         ))}
       </div>
-      {loaded && !all.length ? <p className="text-xs text-ui-muted">Todo의 ▶ 버튼으로 측정하거나 “기록 추가”로 직접 입력할 수 있습니다.</p> : null}
+      {loaded && !all.length ? <p className="text-xs text-ui-muted">할 일의 ▶ 버튼으로 측정하거나 “기록 추가”로 직접 입력할 수 있습니다.</p> : null}
 
       {editing ? (
         <TimeEntryModal entry={editing === "new" ? undefined : editing} categories={categories} todos={todos}

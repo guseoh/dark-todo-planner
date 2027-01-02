@@ -144,12 +144,12 @@ export function TodayCategoryManager({
                 </div>
               ))}
             </div>
-          ) : <EmptyState title="카테고리가 없습니다." description="필요할 때만 카테고리를 추가해 Todo를 묶어보세요." />}
+          ) : <EmptyState title="카테고리가 없습니다." description="필요할 때만 카테고리를 추가해 할 일을 묶어보세요." />}
         </div>
       </Modal>
 
       {creating ? (
-        <Modal title="새 카테고리 추가" description="Todo를 묶을 카테고리 이름, 색상, 아이콘을 설정합니다." onClose={() => setCreating(false)}>
+        <Modal title="새 카테고리 추가" description="할 일을 묶을 카테고리 이름, 색상, 아이콘을 설정합니다." onClose={() => setCreating(false)}>
           <CategoryForm onSubmit={createCategory} onCancel={() => setCreating(false)} submitLabel="카테고리 추가" />
         </Modal>
       ) : null}

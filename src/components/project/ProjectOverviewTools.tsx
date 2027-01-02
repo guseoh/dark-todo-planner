@@ -143,16 +143,16 @@ export function ProjectOverviewTools({ duplicateOnly = false, project, todos, mi
         </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="진행률" value={`${progress}%`} detail={`${todos.length - incomplete.length}/${todos.length} 완료`} icon={<Activity size={15} />} />
-          <Metric label="남은 Todo" value={`${incomplete.length}`} detail="미완료 작업" icon={<ListTodo size={15} />} />
+          <Metric label="남은 할 일" value={`${incomplete.length}`} detail="미완료 작업" icon={<ListTodo size={15} />} />
           <Metric label="마감 초과" value={`${overdueCount}`} detail="기한이 지난 미완료 작업" icon={<Clock3 size={15} />} />
           <Metric label="진행 확인" value={`${blockedCount + staleCount}`} detail={`${blockedCount}개 막힘 · ${staleCount}개 7일 이상 정체`} icon={<AlertCircle size={15} />} />
         </div>
         {nextMilestone ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-800/75 bg-ink-950/25 px-3 py-2.5">
-          <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">다음 마일스톤</p><p className="mt-0.5 truncate text-sm font-semibold text-ink-200">{nextMilestone.title}</p></div>
+          <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-ink-500">다음 마일스톤</p><p className="mt-0.5 truncate text-sm font-semibold text-ink-200">{nextMilestone.title}</p></div>
           <span className={`shrink-0 text-xs ${nextMilestone.targetDate && nextMilestone.targetDate < today ? "text-danger" : "text-ink-400"}`}>{nextMilestone.targetDate ? `목표 ${nextMilestone.targetDate}` : "목표일 미설정"}</span>
         </div> : null}
         {todos.length > 0 && incomplete.length === 0 && project.status !== "DONE" ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/25 bg-success/[0.04] px-3 py-2.5">
-          <p className="text-xs text-ink-300">{openMilestoneCount ? `Todo는 모두 완료했지만 마일스톤 ${openMilestoneCount}개가 남아 있습니다.` : "Todo와 마일스톤이 모두 완료됐습니다. 프로젝트를 완료로 표시할까요?"}</p>
+          <p className="text-xs text-ink-300">{openMilestoneCount ? `할 일은 모두 완료했지만 마일스톤 ${openMilestoneCount}개가 남아 있습니다.` : "할 일과 마일스톤이 모두 완료됐습니다. 프로젝트를 완료로 표시할까요?"}</p>
           {canComplete ? <button type="button" className="btn-secondary min-h-8 px-2.5 py-1 text-xs" onClick={() => void completeProject()} disabled={completingProject}>{completingProject ? "변경 중..." : "프로젝트 완료"}</button> : null}
           {completionError ? <p className="basis-full text-xs text-danger" role="alert">{completionError}</p> : null}
         </div> : null}
@@ -172,11 +172,11 @@ export function ProjectOverviewTools({ duplicateOnly = false, project, todos, mi
         <div className="mt-3 space-y-2">
           {visibleBacklog.length ? visibleBacklog.slice(0, 12).map((todo) => (
             <div key={todo.id} className="flex items-center gap-2 rounded-lg border border-ink-800/70 bg-ink-950/25 px-3 py-2">
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink-200">{todo.title}</p><p className="mt-0.5 text-[11px] text-ink-500">{todo.priority === "HIGH" ? "높음" : todo.priority === "LOW" ? "낮음" : "보통"} · {planningLabel[todo.planningState]}{todo.dueDate ? ` · 마감 ${todo.dueDate}` : ""}</p></div>
-              {!project.archived ? <>{backlogSort === "MANUAL" ? <div className="flex shrink-0"><button type="button" className="icon-btn h-8 w-8" onClick={() => moveBacklogItem(todo.id, -1)} disabled={orderedBacklog[0]?.id === todo.id} aria-label={`${todo.title} 위로 이동`}><ArrowUp size={13} /></button><button type="button" className="icon-btn h-8 w-8" onClick={() => moveBacklogItem(todo.id, 1)} disabled={orderedBacklog[orderedBacklog.length - 1]?.id === todo.id} aria-label={`${todo.title} 아래로 이동`}><ArrowDown size={13} /></button></div> : null}<button type="button" className="btn-secondary min-h-8 shrink-0 px-2 py-1 text-[11px]" onClick={() => void onUpdateTodo(todo.id, { planningState: "SCHEDULED", date: today, workflowStatus: "TODO", completed: false })} aria-label={`${todo.title} 오늘 실행할 작업으로 지정`}><CalendarPlus size={13} />오늘로</button><button type="button" className="btn-secondary min-h-8 shrink-0 px-2 py-1 text-[11px]" onClick={() => void onUpdateTodo(todo.id, { workflowStatus: "IN_PROGRESS", completed: false })}>시작</button></> : null}
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink-200">{todo.title}</p><p className="mt-0.5 text-xs text-ink-500">{todo.priority === "HIGH" ? "높음" : todo.priority === "LOW" ? "낮음" : "보통"} · {planningLabel[todo.planningState]}{todo.dueDate ? ` · 마감 ${todo.dueDate}` : ""}</p></div>
+              {!project.archived ? <>{backlogSort === "MANUAL" ? <div className="flex shrink-0"><button type="button" className="icon-btn h-8 w-8" onClick={() => moveBacklogItem(todo.id, -1)} disabled={orderedBacklog[0]?.id === todo.id} aria-label={`${todo.title} 위로 이동`}><ArrowUp size={13} /></button><button type="button" className="icon-btn h-8 w-8" onClick={() => moveBacklogItem(todo.id, 1)} disabled={orderedBacklog[orderedBacklog.length - 1]?.id === todo.id} aria-label={`${todo.title} 아래로 이동`}><ArrowDown size={13} /></button></div> : null}<button type="button" className="btn-secondary min-h-8 shrink-0 px-2 py-1 text-xs" onClick={() => void onUpdateTodo(todo.id, { planningState: "SCHEDULED", date: today, workflowStatus: "TODO", completed: false })} aria-label={`${todo.title} 오늘 실행할 작업으로 지정`}><CalendarPlus size={13} />오늘로</button><button type="button" className="btn-secondary min-h-8 shrink-0 px-2 py-1 text-xs" onClick={() => void onUpdateTodo(todo.id, { workflowStatus: "IN_PROGRESS", completed: false })}>시작</button></> : null}
             </div>
           )) : <p className="rounded-lg border border-dashed border-ink-800 px-3 py-5 text-center text-xs text-ink-600">조건에 맞는 시작 전 작업이 없습니다.</p>}
-          {visibleBacklog.length > 12 ? <p className="text-right text-[11px] text-ink-600">외 {visibleBacklog.length - 12}개</p> : null}
+          {visibleBacklog.length > 12 ? <p className="text-right text-xs text-ink-600">외 {visibleBacklog.length - 12}개</p> : null}
         </div>
       </section>
 
@@ -188,9 +188,9 @@ export function ProjectOverviewTools({ duplicateOnly = false, project, todos, mi
         {showDuplicate ? (
           <div className="mt-4 grid gap-3 rounded-lg border border-ink-800/80 bg-ink-950/25 p-3 lg:grid-cols-[minmax(0,1fr)_13rem_auto] lg:items-end">
             <label className="text-xs font-semibold text-ink-400">새 프로젝트 이름<input className="field mt-1.5" value={duplicateName} onChange={(event) => setDuplicateName(event.target.value)} maxLength={120} /></label>
-            <label className="text-xs font-semibold text-ink-400">복제 범위<select className="field mt-1.5" value={duplicateMode} onChange={(event) => setDuplicateMode(event.target.value as ProjectDuplicateMode)}><option value="STRUCTURE">구조만 복제</option><option value="WITH_TODOS">Todo까지 복제</option></select></label>
+            <label className="text-xs font-semibold text-ink-400">복제 범위<select className="field mt-1.5" value={duplicateMode} onChange={(event) => setDuplicateMode(event.target.value as ProjectDuplicateMode)}><option value="STRUCTURE">구조만 복제</option><option value="WITH_TODOS">할 일까지 복제</option></select></label>
             <button type="button" className="btn-primary min-h-10" onClick={() => void duplicate()} disabled={!duplicateName.trim() || duplicating}>{duplicating ? "복제 중..." : "새 프로젝트 만들기"}</button>
-            <p className="text-[11px] text-ink-500 lg:col-span-3">구조 복제는 설명·색상·자료 링크·마일스톤을 복사합니다. Todo 포함 복제는 활성 Todo의 기본 정보와 구조를 복사하고 일정과 완료 상태는 초기화해 미계획에 넣습니다.</p>
+            <p className="text-xs text-ink-500 lg:col-span-3">구조 복제는 설명·색상·자료 링크·마일스톤을 복사합니다. 할 일 포함 복제는 활성 할 일의 기본 정보와 구조를 복사하고 일정과 완료 상태는 초기화해 미계획에 넣습니다.</p>
             {duplicateError ? <p className="text-xs font-semibold text-danger lg:col-span-3" role="alert">{duplicateError}</p> : null}
           </div>
         ) : null}
@@ -202,9 +202,9 @@ export function ProjectOverviewTools({ duplicateOnly = false, project, todos, mi
 function Metric({ label, value, detail, icon }: { label: string; value: string; detail: string; icon: JSX.Element }) {
   return (
     <div className="rounded-lg border border-ink-800/75 bg-ink-950/25 px-3 py-3">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">{icon}<span>{label}</span></div>
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-500">{icon}<span>{label}</span></div>
       <p className="mt-2 break-words text-base font-bold text-ink-100">{value}</p>
-      <p className="mt-1 text-[10px] text-ink-600">{detail}</p>
+      <p className="mt-1 text-xs text-ink-600">{detail}</p>
     </div>
   );
 }

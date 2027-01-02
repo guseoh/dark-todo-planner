@@ -3,7 +3,7 @@ import { ApiError, api, jsonBody } from "../../lib/api/client";
 import type { ActiveTimer, TimeEntry, TimerTarget } from "../../types/timeTracking";
 
 type StartResponse = { activeTimer: ActiveTimer; serverNow: string; switchedFrom?: ActiveTimer; timeEntries: TimeEntry[] };
-type StopResponse = { activeTimer: null; timeEntries: TimeEntry[]; capped?: boolean; discarded?: boolean; serverNow: string };
+type StopResponse = { activeTimer: ActiveTimer | null; timeEntries: TimeEntry[]; capped?: boolean; discarded?: boolean; serverNow: string };
 
 export type TimeTracking = {
   active: ActiveTimer | null;
@@ -17,6 +17,8 @@ export type TimeTracking = {
   /** A bare string is a Todo id. */
   start: (target: string | TimerTarget) => Promise<boolean>;
   stop: () => Promise<boolean>;
+  /** Ends the running measurement at a past time; with `resumeAt` the same target keeps running from then. */
+  endAt: (endedAt: number, resumeAt?: number) => Promise<boolean>;
   pausedTitle: string | null;
   pause: () => Promise<boolean>;
   resume: () => Promise<boolean>;
@@ -106,6 +108,18 @@ export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onCh
     return true;
   }), [run]);
 
+  const endAt = useCallback((endedAt: number, resumeAt?: number) => run(async () => {
+    if (!active) return false;
+    const serverTime = (time: number) => new Date(Math.max(time + offsetMs, Date.parse(active.startedAt))).toISOString();
+    const result = await api<StopResponse>("/api/timer/stop", { method: "POST", ...jsonBody({
+      startedAt: active.startedAt, endedAt: serverTime(endedAt), resumeAt: resumeAt === undefined ? undefined : serverTime(resumeAt),
+    }) });
+    setActive(result.activeTimer);
+    setNotice(result.activeTimer ? "비운 시간을 빼고 계속 측정합니다." : "자리를 비우기 전까지만 기록했습니다.");
+    setVersion((value) => value + 1);
+    return true;
+  }), [active, offsetMs, run]);
+
   const pause = useCallback(async () => {
     if (!active) return false;
     const target: TimerTarget | undefined = active.todoId ? { todoId: active.todoId }
@@ -126,7 +140,7 @@ export function useTimeTrackingController(goal: { dailyGoalMinutes: number; onCh
   const bump = useCallback(() => setVersion((value) => value + 1), []);
 
   return useMemo(() => ({
-    active, offsetMs, busy, version, notice, reload, start, stop, pause, resume, pausedTitle: paused?.title ?? null, clearPause, clearNotice, bump,
+    active, offsetMs, busy, version, notice, reload, start, stop, endAt, pause, resume, pausedTitle: paused?.title ?? null, clearPause, clearNotice, bump,
     dailyGoalMinutes: goal.dailyGoalMinutes, setDailyGoalMinutes,
-  }), [active, offsetMs, busy, version, notice, reload, start, stop, pause, resume, paused, clearPause, clearNotice, bump, goal.dailyGoalMinutes, setDailyGoalMinutes]);
+  }), [active, offsetMs, busy, version, notice, reload, start, stop, endAt, pause, resume, paused, clearPause, clearNotice, bump, goal.dailyGoalMinutes, setDailyGoalMinutes]);
 }

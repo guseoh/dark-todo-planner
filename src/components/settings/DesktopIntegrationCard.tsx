@@ -28,7 +28,7 @@ export function DesktopIntegrationCard() {
     </label>
     <fieldset className="space-y-2">
       <legend className="mb-2 text-sm font-semibold">Windows 알림</legend>
-      {([["reminders", "할 일 리마인더"], ["goal", "일일 시간 목표 달성"], ["longTimer", "2시간·4시간 연속 측정"]] as const).map(([key, label]) =>
+      {([["reminders", "할 일 리마인더"], ["goal", "일일 시간 목표 달성"], ["blocks", "시간표 블록 시작"], ["longTimer", "2시간·4시간 연속 측정"], ["idle", "측정 중 10분 이상 자리 비움 확인"]] as const).map(([key, label]) =>
         <label key={key} className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={settings[key]} onChange={(event) => {
             const next = { ...settings, [key]: event.target.checked };
@@ -36,7 +36,7 @@ export function DesktopIntegrationCard() {
             catch { setError("알림 설정을 저장하지 못했습니다."); }
           }} />{label}
         </label>)}
-      <p className="text-xs text-ui-muted">Tern이 실행 중일 때 표시합니다. 앱을 다시 열면 최근 24시간의 할 일 리마인더를 확인합니다.</p>
+      <p className="text-xs text-ui-muted">Tern이 실행 중일 때 표시합니다. 앱을 다시 열면 최근 24시간의 할 일 리마인더를 확인합니다. 자리 비움은 마지막 입력 시각만 확인하며, 돌아왔을 때 기록을 어떻게 할지 묻습니다.</p>
     </fieldset>
     {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
   </section>;

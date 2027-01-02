@@ -48,7 +48,7 @@ export function WeekPage({
       {!embedded ? (
         <section>
           <h2 className="text-2xl font-bold text-ink-100">주간</h2>
-          <p className="mt-1 text-sm text-ink-500">한 주의 작업 분포를 보고, 선택한 날짜의 Todo를 집중해서 관리합니다.</p>
+          <p className="mt-1 text-sm text-ink-500">한 주의 작업 분포를 보고, 선택한 날짜의 할 일을 집중해서 관리합니다.</p>
         </section>
       ) : null}
       <WeeklyView todos={todos} projects={projects} selectedDate={selectedDate} onSelectDate={onSelectDate} onReloadTodos={onReloadTodos}

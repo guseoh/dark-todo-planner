@@ -428,7 +428,7 @@ pub fn run() {
         desktop_api_request, desktop_update, desktop_quit, desktop_quit_ack, desktop_open_github, desktop_open_external_url,
         desktop_close_behavior, desktop_sync_tray_state, desktop_session_scope, desktop_shortcuts::desktop_shortcut_status,
         desktop_shortcuts::desktop_set_shortcut, desktop_companion::desktop_autostart, desktop_companion::desktop_notify,
-        desktop_companion::desktop_open_mini, desktop_companion::desktop_set_mini_on_top
+        desktop_companion::desktop_open_mini, desktop_companion::desktop_set_mini_on_top, desktop_companion::desktop_idle_seconds
     ]);
     #[cfg(not(windows))]
     let builder = builder.invoke_handler(tauri::generate_handler![desktop_api_request, desktop_update, desktop_quit, desktop_quit_ack, desktop_open_github, desktop_open_external_url, desktop_session_scope]);
@@ -457,7 +457,7 @@ pub fn run() {
             #[cfg(windows)]
             desktop_companion::configure(app.handle())?;
             let open = MenuItem::with_id(app, "open", "Tern 열기", true, None::<&str>)?;
-            let add = MenuItem::with_id(app, "quick-add", "빠른 Todo 추가", true, None::<&str>)?;
+            let add = MenuItem::with_id(app, "quick-add", "빠른 할 일 추가", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "timer-stop", "타이머 정지", false, None::<&str>)?;
             let mini = MenuItem::with_id(app, "mini", "미니 창 열기", true, None::<&str>)?;
             let check = MenuItem::with_id(app, "check", "업데이트 확인", true, None::<&str>)?;

@@ -1,16 +1,16 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
-export type NotificationPreferences = { reminders: boolean; goal: boolean; longTimer: boolean };
+export type NotificationPreferences = { reminders: boolean; goal: boolean; longTimer: boolean; blocks: boolean; idle: boolean };
 const key = "dark-todo-planner:desktop-notifications";
 const deliveredKey = "dark-todo-planner:desktop-delivered";
-const defaults = { reminders: false, goal: false, longTimer: false };
+const defaults: NotificationPreferences = { reminders: false, goal: false, longTimer: false, blocks: false, idle: false };
 export const NOTIFICATION_PREFERENCES_CHANGED = "tern:notification-preferences";
 export const desktopNotificationsAvailable = () => isTauri() && import.meta.env.VITE_TERN_QA !== "1";
 
 export function readNotificationPreferences(): NotificationPreferences {
   try {
     const parsed = JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<NotificationPreferences>;
-    return { reminders: parsed.reminders === true, goal: parsed.goal === true, longTimer: parsed.longTimer === true };
+    return { reminders: parsed.reminders === true, goal: parsed.goal === true, longTimer: parsed.longTimer === true, blocks: parsed.blocks === true, idle: parsed.idle === true };
   } catch { return defaults; }
 }
 

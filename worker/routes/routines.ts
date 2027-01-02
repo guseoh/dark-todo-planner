@@ -1,5 +1,7 @@
 import { Hono } from "hono";
-import { routineRunSchema, routineTemplateSchema } from "../step4Validation";
+import { routinePauseSchema, routineRunSchema, routineTemplateSchema } from "../step4Validation";
+import { getReminderPlannerDate } from "../reminders/incompleteTodoReminder";
+import { isRoutineDue, nextRoutineDate, parseRoutineDays, parseRoutineSchedule, type RoutineSchedule } from "../routineSchedule";
 import type { Bindings, Variables } from "../types";
 import { newId, nowIso } from "../utils";
 
@@ -13,6 +15,10 @@ type RoutineItemRow = {
   routineUpdatedAt: string;
   lastRunDate: string | null;
   autoRunDays: string | null;
+  repeatKind: string;
+  repeatAnchor: string | null;
+  repeatMonthDay: number | null;
+  paused: number;
   itemId: string | null;
   title: string | null;
   priority: "LOW" | "MEDIUM" | "HIGH" | null;
@@ -22,22 +28,21 @@ type RoutineItemRow = {
   estimateMinutes: number | null;
 };
 
-export function parseRoutineDays(value: unknown): number[] {
-  try {
-    const days: unknown = typeof value === "string" ? JSON.parse(value) : value;
-    return Array.isArray(days) ? [...new Set(days.filter((day): day is number => Number.isInteger(day) && day >= 0 && day <= 6))].sort() : [];
-  } catch { return []; }
-}
-
 const encodedRoutineDays = (value: unknown) => {
   const days = parseRoutineDays(value);
   return days.length ? JSON.stringify(days) : null;
+};
+
+const repeatColumns = (input: Parameters<typeof parseRoutineSchedule>[0]) => {
+  const { repeatKind, repeatAnchor, repeatMonthDay } = parseRoutineSchedule(input);
+  return [repeatKind, repeatAnchor, repeatMonthDay] as const;
 };
 
 const listRoutines = async (db: D1Database, userId: string) => {
   const result = await db.prepare(`
     SELECT r.id AS routineId, r.name AS routineName, r.description AS routineDescription,
       r.created_at AS routineCreatedAt, r.updated_at AS routineUpdatedAt, r.auto_run_days AS autoRunDays,
+      r.repeat_kind AS repeatKind, r.repeat_anchor AS repeatAnchor, r.repeat_month_day AS repeatMonthDay, r.paused,
       (SELECT MAX(rr.target_date) FROM routine_runs rr WHERE rr.routine_id = r.id) AS lastRunDate,
       i.id AS itemId, i.title, i.priority,
       i.project_id AS projectId, i.category_id AS categoryId, i.sort_order AS sortOrder, i.estimate_minutes AS estimateMinutes
@@ -46,14 +51,18 @@ const listRoutines = async (db: D1Database, userId: string) => {
     WHERE r.user_id = ?
     ORDER BY r.updated_at DESC, i.sort_order ASC, i.created_at ASC
   `).bind(userId).all<RoutineItemRow>();
-  const map = new Map<string, { id: string; name: string; description: string | null; lastRunDate: string | null; autoRunDays: number[]; createdAt: string; updatedAt: string; items: unknown[] }>();
+  const today = getReminderPlannerDate(new Date());
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const map = new Map<string, RoutineSchedule & { id: string; name: string; description: string | null; lastRunDate: string | null; nextRunDate: string | null; createdAt: string; updatedAt: string; items: unknown[] }>();
   for (const row of result.results) {
+    const schedule = parseRoutineSchedule(row);
     const routine = map.get(row.routineId) || {
       id: row.routineId,
       name: row.routineName,
       description: row.routineDescription,
       lastRunDate: row.lastRunDate,
-      autoRunDays: parseRoutineDays(row.autoRunDays),
+      ...schedule,
+      nextRunDate: nextRoutineDate(schedule, row.lastRunDate === today ? tomorrow : today),
       createdAt: row.routineCreatedAt,
       updatedAt: row.routineUpdatedAt,
       items: [],
@@ -100,7 +109,8 @@ routineRoutes.post("/routines", async (c) => {
   const id = newId();
   const now = nowIso();
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO routine_templates (id, user_id, name, description, auto_run_days, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, userId, input.name, input.description?.trim() || null, encodedRoutineDays(input.autoRunDays), now, now),
+    c.env.DB.prepare("INSERT INTO routine_templates (id, user_id, name, description, auto_run_days, repeat_kind, repeat_anchor, repeat_month_day, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, userId, input.name, input.description?.trim() || null, encodedRoutineDays(input.autoRunDays), ...repeatColumns(input), now, now),
     ...input.items.map((item, index) => c.env.DB.prepare(`
       INSERT INTO routine_template_items (id, routine_id, title, priority, project_id, category_id, sort_order, created_at, updated_at, estimate_minutes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -119,12 +129,24 @@ routineRoutes.put("/routines/:id", async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE routine_templates SET name = ?, description = ?, auto_run_days = CASE WHEN ? THEN ? ELSE auto_run_days END, updated_at = ? WHERE id = ? AND user_id = ?")
       .bind(input.name, input.description?.trim() || null, Number(input.autoRunDays !== undefined), encodedRoutineDays(input.autoRunDays), now, id, userId),
+    // Apps released before repeat rules do not send them, so their edits keep the stored rule.
+    ...(input.repeatKind ? [c.env.DB.prepare("UPDATE routine_templates SET repeat_kind = ?, repeat_anchor = ?, repeat_month_day = ? WHERE id = ? AND user_id = ?").bind(...repeatColumns(input), id, userId)] : []),
     c.env.DB.prepare("DELETE FROM routine_template_items WHERE routine_id = ?").bind(id),
     ...input.items.map((item, index) => c.env.DB.prepare(`
       INSERT INTO routine_template_items (id, routine_id, title, priority, project_id, category_id, sort_order, created_at, updated_at, estimate_minutes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(newId(), id, item.title, item.priority, normalizedId(item.projectId), normalizedId(item.categoryId), index, now, now, item.estimateMinutes ?? null)),
   ]);
+  return c.json({ routines: await listRoutines(c.env.DB, userId) });
+});
+
+/** Pausing only stops automatic runs; a paused routine can still be run by hand. */
+routineRoutes.put("/routines/:id/paused", async (c) => {
+  const id = c.req.param("id");
+  const userId = c.get("userId");
+  const { paused } = routinePauseSchema.parse(await c.req.json());
+  const result = await c.env.DB.prepare("UPDATE routine_templates SET paused = ? WHERE id = ? AND user_id = ?").bind(Number(paused), id, userId).run();
+  if (result.meta.changes !== 1) return c.json({ message: "루틴을 찾을 수 없습니다." }, 404);
   return c.json({ routines: await listRoutines(c.env.DB, userId) });
 });
 
@@ -172,15 +194,15 @@ export async function runRoutine(db: D1Database, userId: string, id: string, tar
 }
 
 export async function runScheduledRoutines(db: D1Database, userId: string, targetDate: string) {
-  const day = new Date(`${targetDate}T00:00:00Z`).getUTCDay();
   const scheduled = await db.prepare(`
-    SELECT r.id, r.auto_run_days AS autoRunDays FROM routine_templates r
-    WHERE r.user_id = ? AND r.auto_run_days IS NOT NULL
+    SELECT r.id, r.auto_run_days AS autoRunDays, r.repeat_kind AS repeatKind, r.repeat_anchor AS repeatAnchor,
+      r.repeat_month_day AS repeatMonthDay, r.paused FROM routine_templates r
+    WHERE r.user_id = ? AND r.paused = 0 AND (r.auto_run_days IS NOT NULL OR r.repeat_kind = 'MONTHLY')
       AND EXISTS (SELECT 1 FROM routine_template_items i WHERE i.routine_id = r.id)
       AND NOT EXISTS (SELECT 1 FROM routine_runs rr WHERE rr.routine_id = r.id AND rr.target_date = ?)
     ORDER BY r.id
-  `).bind(userId, targetDate).all<{ id: string; autoRunDays: string }>();
-  for (const routine of scheduled.results.filter((item) => parseRoutineDays(item.autoRunDays).includes(day)).slice(0, 8)) {
+  `).bind(userId, targetDate).all<Pick<RoutineItemRow, "autoRunDays" | "repeatKind" | "repeatAnchor" | "repeatMonthDay" | "paused"> & { id: string }>();
+  for (const routine of scheduled.results.filter((item) => isRoutineDue(parseRoutineSchedule(item), targetDate)).slice(0, 8)) {
     try { await runRoutine(db, userId, routine.id, targetDate); }
     catch { console.error("[routine] Could not create a scheduled routine."); }
   }

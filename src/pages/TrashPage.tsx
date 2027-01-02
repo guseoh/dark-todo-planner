@@ -69,7 +69,7 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
       await Promise.all([loadTrash(), onRestored()]);
       setRestoredTodo({ id: result.todoId, title: preview.title });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Todo를 복원하지 못했습니다.");
+      setError(err instanceof Error ? err.message : "할 일을 복원하지 못했습니다.");
     } finally {
       setWorking(false);
     }
@@ -133,12 +133,12 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
     <div className="page-shell trash-page">
       {restoredTodo ? <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="status">
         <span>“{restoredTodo.title}”을 복원했습니다.</span>
-        <button type="button" className="btn-secondary text-xs" onClick={() => onOpenTodo(restoredTodo.id)}>복원한 Todo 열기</button>
+        <button type="button" className="btn-secondary text-xs" onClick={() => onOpenTodo(restoredTodo.id)}>복원한 할 일 열기</button>
       </div> : null}
       <section className="page-header sm:items-end">
         <div>
           <h1 className="text-[23px] font-semibold tracking-tight text-ink-100">휴지통</h1>
-          <p className="mt-1 text-sm text-ink-400">삭제된 Todo를 복원하기 전에 어떤 연결이 돌아오는지 미리 확인합니다.</p>
+          <p className="mt-1 text-sm text-ink-400">삭제된 할 일을 복원하기 전에 어떤 연결이 돌아오는지 미리 확인합니다.</p>
         </div>
         <button type="button" className="btn-danger min-h-10" onClick={() => setConfirmEmptyTrash(true)} disabled={!items.length || working}>
           <Trash2 size={16} />
@@ -153,7 +153,7 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
         <div className="trash-toolbar flex flex-wrap items-center gap-3 border-b border-ui-divider py-2.5">
           <label className="relative min-w-[12rem] flex-1 sm:max-w-sm">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ui-muted" aria-hidden="true" />
-            <input className="field min-h-9 pl-9" type="search" aria-label="휴지통 검색" placeholder="삭제된 Todo 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <input className="field min-h-9 pl-9" type="search" aria-label="휴지통 검색" placeholder="삭제된 할 일 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <span className="text-xs tabular-nums text-ui-muted" role="status">표시 {visibleItems.length}/{items.length}개</span>
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={visibleItems.length > 0 && visibleItems.every((item) => selected.has(item.id))}
@@ -196,9 +196,9 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
               </div>
             </div>
           ))}
-          {visibleItems.length === 0 ? <p className="px-1 py-10 text-sm text-ui-muted" role="status">검색 조건에 맞는 삭제된 Todo가 없습니다.</p> : null}
+          {visibleItems.length === 0 ? <p className="px-1 py-10 text-sm text-ui-muted" role="status">검색 조건에 맞는 삭제된 할 일이 없습니다.</p> : null}
         </section>
-      ) : <EmptyState title="휴지통이 비어 있습니다." description="삭제 후 실행 취소 시간이 지나면 Todo가 이곳으로 이동합니다." />}
+      ) : <EmptyState title="휴지통이 비어 있습니다." description="삭제 후 실행 취소 시간이 지나면 할 일이 이곳으로 이동합니다." />}
 
       {bulkAction ? <Modal title={bulkAction === "restore" ? "선택한 할 일 복원" : "선택한 할 일 영구 삭제"}
         description={bulkAction === "restore" ? "복원 가능한 연결만 복구합니다. 연결을 먼저 확인하려면 항목의 복원 검토를 사용하세요." : "선택한 할 일을 삭제하면 복구할 수 없습니다."}
@@ -210,7 +210,7 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
         </div>
       </Modal> : null}
       {preview ? (
-        <Modal title="Todo 복원 미리보기" description="현재 데이터 상태를 기준으로 실제 복원 가능한 연결만 보여줍니다." onClose={() => setPreview(null)} size="lg">
+        <Modal title="할 일 복원 미리보기" description="현재 데이터 상태를 기준으로 실제 복원 가능한 연결만 보여줍니다." onClose={() => setPreview(null)} size="lg">
           <div className="space-y-4">
             <div className="border-b border-ink-700/45 pb-3">
               <p className="font-bold text-ink-100">{preview.title}</p>
@@ -221,13 +221,13 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
               <div className="border-b border-ink-700/35 py-2.5"><p className="text-xs font-semibold text-ink-500">카테고리</p><p className="mt-1 text-sm text-ink-200">{refLabel(preview.refs.category)}</p></div>
               <div className="border-b border-ink-700/35 py-2.5"><p className="text-xs font-semibold text-ink-500">프로젝트</p><p className="mt-1 text-sm text-ink-200">{preview.projectName ? preview.projectName + " · " : ""}{refLabel(preview.refs.project)}</p></div>
               <div className="border-b border-ink-700/35 py-2.5"><p className="text-xs font-semibold text-ink-500">마일스톤</p><p className="mt-1 text-sm text-ink-200">{refLabel(preview.refs.milestone)}</p></div>
-              <div className="border-b border-ink-700/35 py-2.5"><p className="text-xs font-semibold text-ink-500">상위 Todo</p><p className="mt-1 text-sm text-ink-200">{refLabel(preview.refs.parentTodo)}</p></div>
+              <div className="border-b border-ink-700/35 py-2.5"><p className="text-xs font-semibold text-ink-500">상위 할 일</p><p className="mt-1 text-sm text-ink-200">{refLabel(preview.refs.parentTodo)}</p></div>
             </div>
 
             <div>
               <p className="text-sm font-bold text-ink-100">연결 데이터</p>
               <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3">
-                <div className="border-b border-ink-700/35 py-2.5"><dt className="text-xs text-ink-500">하위 Todo</dt><dd className="mt-1 text-sm font-semibold text-ink-200">{countLabel(preview.links.children)}</dd></div>
+                <div className="border-b border-ink-700/35 py-2.5"><dt className="text-xs text-ink-500">하위 할 일</dt><dd className="mt-1 text-sm font-semibold text-ink-200">{countLabel(preview.links.children)}</dd></div>
                 <div className="border-b border-ink-700/35 py-2.5"><dt className="text-xs text-ink-500">메모</dt><dd className="mt-1 text-sm font-semibold text-ink-200">{countLabel(preview.links.memos)}</dd></div>
                 <div className="border-b border-ink-700/35 py-2.5"><dt className="text-xs text-ink-500">Time Block</dt><dd className="mt-1 text-sm font-semibold text-ink-200">{countLabel(preview.links.timeBlocks)}</dd></div>
                 <div className="border-b border-ink-700/35 py-2.5"><dt className="text-xs text-ink-500">집중 기록</dt><dd className="mt-1 text-sm font-semibold text-ink-200">{countLabel(preview.links.focusSessions)}</dd></div>
@@ -264,7 +264,7 @@ export function TrashPage({ onRestored, onOpenTodo }: { onRestored: () => Promis
       <ConfirmDialog
         open={confirmEmptyTrash}
         title="휴지통 비우기"
-        description={`휴지통의 Todo ${items.length}개를 모두 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.`}
+        description={`휴지통의 할 일 ${items.length}개를 모두 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.`}
         confirmLabel="모두 영구 삭제"
         tone="danger"
         busy={working}

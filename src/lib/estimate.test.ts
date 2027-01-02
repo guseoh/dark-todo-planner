@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeWorkload, parseEstimateInput, plannedBlockRange } from "./estimate";
+import { describeEstimateResult, describeWorkload, parseEstimateInput, plannedBlockRange } from "./estimate";
 
 describe("estimate input", () => {
   it("accepts an empty value and whole minutes within one day", () => {
@@ -49,5 +49,17 @@ describe("today workload line", () => {
     expect(describeWorkload([todo(240)], 240)?.over).toBe("");
     expect(describeWorkload([todo(270)], 240)?.over).toBe("목표보다 30분 많음");
     expect(describeWorkload([todo(270)], 0)?.over).toBe("");
+  });
+});
+
+describe("describeEstimateResult", () => {
+  it("compares the measured time with the estimate", () => {
+    expect(describeEstimateResult(60, 80)).toBe("예상 1시간 · 실제 1시간 20분 (20분 더 걸림)");
+    expect(describeEstimateResult(60, 45)).toBe("예상 1시간 · 실제 45분 (15분 덜 걸림)");
+    expect(describeEstimateResult(60, 60)).toBe("예상 1시간 · 실제 1시간 (예상과 같음)");
+  });
+  it("says nothing without an estimate or a measurement", () => {
+    expect(describeEstimateResult(undefined, 30)).toBe("");
+    expect(describeEstimateResult(60, 0)).toBe("");
   });
 });

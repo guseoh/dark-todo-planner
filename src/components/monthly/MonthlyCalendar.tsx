@@ -117,7 +117,7 @@ function CalendarEventChip({ event, onClick, draggingDisabled, hiddenClass }: {
       style={{ borderLeftColor: event.color }}
       title={`${prefix}${event.title}${event.projectName ? ` · ${event.projectName}` : ""}`}
       aria-label={event.title}
-      className={`pointer-events-auto relative block min-h-5 w-full min-w-0 truncate rounded-[2px] border-l-2 px-1 py-0.5 text-left text-[10px] leading-4 transition-colors hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${tone} ${event.completed ? "line-through" : ""} ${dragging ? "cursor-grabbing opacity-60" : draggable ? "cursor-grab" : "cursor-pointer"} ${hiddenClass}`}
+      className={`pointer-events-auto relative block min-h-5 w-full min-w-0 truncate rounded-[2px] border-l-2 px-1 py-0.5 text-left text-xs leading-4 transition-colors hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${tone} ${event.completed ? "line-through" : ""} ${dragging ? "cursor-grabbing opacity-60" : draggable ? "cursor-grab" : "cursor-pointer"} ${hiddenClass}`}
     >
       {prefix}{event.title}
     </button>
@@ -157,7 +157,7 @@ export function MonthlyCalendar({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 text-center text-[11px] font-medium text-ui-secondary">
+      <div className="grid grid-cols-7 text-center text-xs font-medium text-ui-secondary">
         {weekdayLabels.map((label, index) => (
           <div key={label} className={`py-1.5 ${index === 6 ? "text-danger/80" : index === 5 ? "text-info/80" : ""}`}>{label}</div>
         ))}
@@ -199,25 +199,25 @@ export function MonthlyCalendar({
                   }`}>{formatKoreanDate(day, "d")}</span>
                   <div className="pointer-events-auto flex shrink-0 items-center gap-0.5">
                     {measuredMs ? (
-                      <span className={`hidden whitespace-nowrap text-[10px] sm:inline ${dailyGoalMinutes && measuredMs >= dailyGoalMinutes * 60_000 ? "font-semibold text-success" : "text-ink-400"}`}
+                      <span className={`hidden whitespace-nowrap text-xs sm:inline ${dailyGoalMinutes && measuredMs >= dailyGoalMinutes * 60_000 ? "font-semibold text-success" : "text-ink-400"}`}
                         title={`측정 ${formatDuration(measuredMs)}${dailyGoalMinutes ? ` / 목표 ${formatDuration(dailyGoalMinutes * 60_000)}` : ""}`}>
                         ⏱ {formatShortDuration(measuredMs)}
                       </span>
                     ) : null}
-                    {events.length > 0 ? <span className="hidden truncate text-[10px] text-ink-400 sm:inline">{activeCount ? `${activeCount} 남음` : `${events.length} 완료`}</span> : null}
+                    {events.length > 0 ? <span className="hidden truncate text-xs text-ink-400 sm:inline">{activeCount ? `${activeCount} 남음` : `${events.length} 완료`}</span> : null}
                     <button type="button" onClick={() => onCycleDayStatus(dateKey)} aria-label={statusActionLabel} title="일일 수행 상태 O → X → 미설정"
                       data-day-status={dayStatus ?? ""}
-                      className={`calendar-day-status pointer-events-auto inline-flex min-h-6 min-w-6 items-center justify-center rounded border px-1 text-[10px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
+                      className={`calendar-day-status pointer-events-auto inline-flex min-h-6 min-w-6 items-center justify-center rounded border px-1 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                         dayStatus === "O" ? "border-success/55 bg-success/[0.10] text-success" : dayStatus === "X" ? "border-danger/55 bg-danger/[0.10] text-danger" : "calendar-day-action--quiet border-transparent text-ink-600 hover:border-ink-700 hover:text-ink-300"
                       }`}>
                       <span>{dayStatus ?? "–"}</span>
                     </button>
-                    <button type="button" className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-opacity hover:bg-ink-800 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${!selected ? "calendar-day-action--quiet" : ""}`} onClick={() => onQuickAdd(dateKey)} aria-label={`${formattedDate} Todo 추가`} title="이 날짜에 Todo 추가">
+                    <button type="button" className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-opacity hover:bg-ink-800 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${!selected ? "calendar-day-action--quiet" : ""}`} onClick={() => onQuickAdd(dateKey)} aria-label={`${formattedDate} 할 일 추가`} title="이 날짜에 할 일 추가">
                       <Plus size={14} />
                     </button>
                   </div>
                 </div>
-                {holidayName ? <span className="mt-0.5 truncate text-[10px] text-danger/85" title={holidayName}>{holidayName}</span> : null}
+                {holidayName ? <span className="mt-0.5 truncate text-xs text-danger/85" title={holidayName}>{holidayName}</span> : null}
                 <div className="mt-1 min-w-0 space-y-1">
                   {events.slice(0, 2).map((event, index) => (
                     <CalendarEventChip
@@ -229,12 +229,12 @@ export function MonthlyCalendar({
                     />
                   ))}
                   {events.length > 1 ? (
-                    <button type="button" onClick={() => onSelectDate(dateKey)} className="pointer-events-auto block max-w-full truncate text-left text-[10px] font-medium text-ink-400 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-500 sm:hidden">
+                    <button type="button" onClick={() => onSelectDate(dateKey)} className="pointer-events-auto block max-w-full truncate text-left text-xs font-medium text-ink-400 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-500 sm:hidden">
                       +{events.length - 1}개 더보기
                     </button>
                   ) : null}
                   {events.length > 2 ? (
-                    <button type="button" onClick={() => onSelectDate(dateKey)} className="pointer-events-auto hidden max-w-full truncate text-left text-[10px] font-medium text-ink-400 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-500 sm:block">
+                    <button type="button" onClick={() => onSelectDate(dateKey)} className="pointer-events-auto hidden max-w-full truncate text-left text-xs font-medium text-ink-400 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-500 sm:block">
                       +{events.length - 2}개 더보기
                     </button>
                   ) : null}

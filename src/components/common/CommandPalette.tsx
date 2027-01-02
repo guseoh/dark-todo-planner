@@ -32,8 +32,8 @@ type Result = {
 };
 
 export const navigation: Result[] = [
-  { id: "quick-add", label: "빠른 Todo 추가", detail: "Ctrl+Shift+K", action: "quick-add", kind: "명령" },
-  { id: "nav-today", label: "오늘", detail: "오늘 실행할 Todo", view: "today", kind: "이동" },
+  { id: "quick-add", label: "빠른 할 일 추가", detail: "Ctrl+Shift+K", action: "quick-add", kind: "명령" },
+  { id: "nav-today", label: "오늘", detail: "오늘 할 일", view: "today", kind: "이동" },
   { id: "nav-all", label: "전체 할 일", detail: "모든 할 일 검색과 관리", view: "all", kind: "이동" },
   { id: "nav-projects", label: "프로젝트", detail: "프로젝트와 Kanban", view: "projects", kind: "이동" },
   { id: "nav-calendar", label: "캘린더", detail: "월간·주간 일정 보기", view: "calendar", kind: "이동" },
@@ -76,7 +76,7 @@ export function CommandPalette({ onClose, onNavigate, onQuickAdd, onDayClose, on
       if (`${item.label} ${item.detail}`.toLocaleLowerCase("ko").includes(keyword)) matches.push(item);
     }
     for (const todo of todos) {
-      if (onStartTodo && !todo.archived && !todo.completed && `측정 시작 ${todo.title}`.toLocaleLowerCase("ko").includes(keyword)) matches.push({ id: `start-${todo.id}`, label: `측정 시작: ${todo.title}`, detail: "Todo 시간 측정", action: "start-todo", targetId: todo.id, kind: "명령" });
+      if (onStartTodo && !todo.archived && !todo.completed && `측정 시작 ${todo.title}`.toLocaleLowerCase("ko").includes(keyword)) matches.push({ id: `start-${todo.id}`, label: `측정 시작: ${todo.title}`, detail: "할 일 시간 측정", action: "start-todo", targetId: todo.id, kind: "명령" });
       const haystack = `${todo.title} ${todo.memo || ""} ${todo.category?.name || ""}`.toLocaleLowerCase("ko");
       if (haystack.includes(keyword)) matches.push({ id: `todo-${todo.id}`, label: todo.title, detail: todo.planningState === "SCHEDULED" ? todo.date : "일정 미지정", view: "all", targetId: todo.id, kind: "Todo" });
     }
@@ -146,7 +146,7 @@ export function CommandPalette({ onClose, onNavigate, onQuickAdd, onDayClose, on
                 className={`flex w-full items-center gap-3 rounded-[3px] border px-3 py-2.5 text-left transition ${index === activeIndex ? "border-ui-focus bg-ui-selected" : "border-transparent hover:border-ui-divider hover:bg-ui-hover"}`}>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-ui-divider bg-transparent text-ui-secondary"><Icon size={16} /></span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink-100">{result.label}</span><span className="mt-0.5 block truncate text-xs text-ink-400">{result.detail}</span></span>
-                <span className="shrink-0 border-l border-ui-divider pl-2 text-[11px] font-medium text-ui-muted">{result.kind}</span>
+                <span className="shrink-0 border-l border-ui-divider pl-2 text-xs font-medium text-ui-muted">{result.kind === "Todo" ? "할 일" : result.kind}</span>
               </button>
             );
           }) : <p className="py-8 text-center text-sm text-ink-500">검색 결과가 없습니다.</p>}

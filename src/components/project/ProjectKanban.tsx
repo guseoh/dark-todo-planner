@@ -141,7 +141,7 @@ function KanbanColumn({ status, label, count, visibleCount, wipLimit, onWipLimit
         </details>
       </div>
       {visibleCount !== count ? <p className="project-kanban-column__filtered">현재 필터에 표시된 작업 {visibleCount}개 / 전체 {count}개</p> : null}
-      {overLimit ? <p className="mb-2 rounded-md border border-warning/35 bg-warning/[0.08] px-2.5 py-1 text-[11px] font-medium text-warning" role="status">
+      {overLimit ? <p className="mb-2 rounded-md border border-warning/35 bg-warning/[0.08] px-2.5 py-1 text-xs font-medium text-warning" role="status">
         WIP 한도 초과 · 진행 중인 작업을 먼저 마무리해 보세요.
       </p> : null}
       {collapsed ? <p className="border-t border-ink-700/35 px-2 py-5 text-center text-xs text-ink-500">

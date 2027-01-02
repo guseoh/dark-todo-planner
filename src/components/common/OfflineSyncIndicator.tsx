@@ -58,12 +58,12 @@ export function OfflineSyncIndicator() {
 
   const failed = summary.failed > 0;
   const message = failed
-    ? `Todo 동기화 확인 필요 · 실패 ${summary.failed}개${summary.pending ? ` · 대기 ${summary.pending}개` : ""}`
+    ? `할 일 동기화 확인 필요 · 실패 ${summary.failed}개${summary.pending ? ` · 대기 ${summary.pending}개` : ""}`
     : online
-      ? `Todo 변경 ${summary.pending}개 동기화 대기`
+      ? `할 일 변경 ${summary.pending}개 동기화 대기`
       : summary.pending > 0
-        ? `오프라인 · Todo 변경 ${summary.pending}개 저장됨`
-        : "오프라인 · Todo 변경은 연결 복구 후 동기화됩니다.";
+        ? `오프라인 · 할 일 변경 ${summary.pending}개 저장됨`
+        : "오프라인 · 할 일 변경은 연결 복구 후 동기화됩니다.";
 
   const retry = async () => {
     if (retrying) return;

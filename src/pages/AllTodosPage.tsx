@@ -119,10 +119,10 @@ export function AllTodosPage({
     const updated = await onBulkUpdate(ids, action);
     setUpdating(false);
     if (!updated) {
-      setActionError("선택한 Todo를 변경하지 못했습니다. 잠시 후 다시 시도해주세요.");
+      setActionError("선택한 할 일을 변경하지 못했습니다. 잠시 후 다시 시도해주세요.");
       return;
     }
-    setActionMessage(`${ids.length}개 Todo의 ${label} 변경을 반영했습니다.`);
+    setActionMessage(`${ids.length}개 할 일의 ${label} 변경을 반영했습니다.`);
   };
 
   const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null);
@@ -143,12 +143,12 @@ export function AllTodosPage({
     setDeleting(false);
     setPendingDelete(null);
     if (!deleted) {
-      setActionError("Todo를 휴지통으로 이동하지 못했습니다. 잠시 후 다시 시도해주세요.");
+      setActionError("할 일을 휴지통으로 이동하지 못했습니다. 잠시 후 다시 시도해주세요.");
       return;
     }
     const removedIds = new Set(ids);
     setSelectedIds((current) => new Set([...current].filter((id) => !removedIds.has(id))));
-    setActionMessage(`${ids.length}개 Todo를 휴지통으로 이동했습니다.`);
+    setActionMessage(`${ids.length}개 할 일을 휴지통으로 이동했습니다.`);
   };
 
   return (
@@ -172,7 +172,7 @@ export function AllTodosPage({
 
       {unplannedCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-divider py-2.5">
-          <p className="text-sm text-ui-secondary">기존 미계획 Todo <strong className="font-semibold text-ui-text">{unplannedCount}개</strong> · 일정을 지정하기 전까지 그대로 보관됩니다.</p>
+          <p className="text-sm text-ui-secondary">기존 미계획 할 일 <strong className="font-semibold text-ui-text">{unplannedCount}개</strong> · 일정을 지정하기 전까지 그대로 보관됩니다.</p>
           <button type="button" className="btn-secondary min-h-9 text-xs" aria-pressed={showingUnplanned} onClick={() => { setSelectedIds(new Set()); setFilters((current) => ({
             ...current, planningState: showingUnplanned ? "ALL" : "INBOX", status: "ALL", archived: "ACTIVE",
           })); }}>{showingUnplanned ? "전체 보기" : `미계획 ${unplannedCount}개 보기`}</button>
@@ -183,7 +183,7 @@ export function AllTodosPage({
       </div>
 
       {selectionMode ? (
-        <section className="all-todos-bulk-bar flex-col items-stretch" aria-label="Todo 선택 작업 도구">
+        <section className="all-todos-bulk-bar flex-col items-stretch" aria-label="할 일 선택 작업 도구">
           <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-center gap-2.5">
               <p className="text-sm font-semibold tabular-nums text-ui-text">{selectedIds.size}개 선택됨</p>
@@ -193,7 +193,7 @@ export function AllTodosPage({
               <button type="button" className="btn-secondary px-2.5 text-xs" onClick={() => selectTodos(filteredTodos)} disabled={!filteredTodos.length || deleting || updating}>결과 {filteredTodos.length}개 전체 선택</button>
               <button type="button" className="btn-secondary px-2.5 text-xs" onClick={invertShown} disabled={!filteredTodos.length || deleting || updating}>반전</button>
               <button type="button" className="btn-secondary px-2.5 text-xs" onClick={() => setSelectedIds(new Set())} disabled={!selectedIds.size || deleting || updating}>해제</button>
-              <button type="button" className="btn-danger px-2.5 text-xs" onClick={() => requestDeleteIds([...selectedIds], "선택한 Todo")} disabled={!selectedIds.size || deleting || updating}>
+              <button type="button" className="btn-danger px-2.5 text-xs" onClick={() => requestDeleteIds([...selectedIds], "선택한 할 일")} disabled={!selectedIds.size || deleting || updating}>
                 <Trash2 size={14} />{deleting ? "이동 중..." : `선택 ${selectedIds.size}개 삭제`}
               </button>
             </div>
@@ -237,7 +237,7 @@ export function AllTodosPage({
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ui-divider pt-2 text-xs">
             <span className="mr-auto text-ui-muted">일괄 휴지통 이동 (휴지통에서 복원 가능)</span>
-            <button type="button" className="btn-secondary px-2.5 text-xs hover:border-danger/60 hover:text-danger" onClick={() => requestDeleteIds(filteredTodos.map((todo) => todo.id), "현재 결과 Todo")} disabled={!filteredTodos.length || deleting || updating}>
+            <button type="button" className="btn-secondary px-2.5 text-xs hover:border-danger/60 hover:text-danger" onClick={() => requestDeleteIds(filteredTodos.map((todo) => todo.id), "현재 결과 할 일")} disabled={!filteredTodos.length || deleting || updating}>
               현재 결과 {filteredTodos.length}개 삭제
             </button>
             <button type="button" className="btn-secondary px-2.5 text-xs hover:border-danger/60 hover:text-danger" onClick={() => requestDeleteIds(allTodos.map((todo) => todo.id), "전체 할 일")} disabled={!allTodos.length || deleting || updating}>
@@ -263,8 +263,8 @@ export function AllTodosPage({
         onAddCategory={onAddCategory}
         onUpdateCategory={onUpdateCategory}
         onDeleteCategory={onDeleteCategory}
-        emptyTitle="조건에 맞는 Todo가 없습니다."
-        emptyDescription="검색·필터를 바꾸거나 새로운 Todo를 추가해보세요."
+        emptyTitle="조건에 맞는 할 일이 없습니다."
+        emptyDescription="검색·필터를 바꾸거나 새로운 할 일을 추가해보세요."
         layout="list"
         preserveOrder
         showCategoryCreator={false}

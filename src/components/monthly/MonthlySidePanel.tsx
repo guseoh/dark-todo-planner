@@ -37,8 +37,8 @@ type MonthlySidePanelProps = {
 };
 
 const eventLabel: Record<CalendarEvent["kind"], string> = {
-  todo: "실행 Todo",
-  deadline: "Todo 마감",
+  todo: "실행 할 일",
+  deadline: "할 일 마감",
   milestone: "마일스톤",
   project: "프로젝트 목표일",
 };
@@ -125,15 +125,15 @@ export function MonthlySidePanel({
               <ul className="space-y-1.5">
                 {relatedEvents.map((event) => (
                   <li key={event.id} className={`border-b border-ui-divider px-1 py-2 ${event.completed ? "opacity-60" : ""}`}>
-                    <span className="block text-[11px] font-semibold text-ink-400">{eventLabel[event.kind]}</span>
+                    <span className="block text-xs font-semibold text-ink-400">{eventLabel[event.kind]}</span>
                     <span className={`block break-words text-xs text-ink-200 ${event.completed ? "line-through" : ""}`}>{event.title}</span>
-                    {event.projectName && event.kind === "milestone" ? <span className="mt-0.5 block text-[11px] text-ink-500">{event.projectName}</span> : null}
+                    {event.projectName && event.kind === "milestone" ? <span className="mt-0.5 block text-xs text-ink-500">{event.projectName}</span> : null}
                   </li>
                 ))}
               </ul>
             </section>
           ) : null}
-          <section aria-label="선택한 날짜 실행 Todo" className="space-y-3">
+          <section aria-label="선택한 날짜 실행 할 일" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-semibold text-ink-200">할 일</h4>
               <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-ui-divider px-2.5 text-xs text-ui-secondary hover:border-ui-control-border hover:bg-ui-hover hover:text-ui-text" onClick={onStartQuickAdd}>
@@ -141,7 +141,7 @@ export function MonthlySidePanel({
               </button>
             </div>
             {quickAdd ? (
-              <InlineTodoAdd key={selectedDate} defaultDate={selectedDate} placeholder="이 날짜에 추가할 Todo" onAdd={onAdd} onCancel={onCancelQuickAdd} />
+              <InlineTodoAdd key={selectedDate} defaultDate={selectedDate} placeholder="이 날짜에 추가할 일" onAdd={onAdd} onCancel={onCancelQuickAdd} />
             ) : null}
             {selectedTodos.length ? (
               <>
@@ -197,7 +197,7 @@ export function MonthlySidePanel({
         </div>
       </section>
       <TodoEditModal todo={editingTodo} categories={categories} projects={projects} onClose={() => setEditingTodo(null)} onSave={onUpdate} />
-      {showTimeline ? <Modal title={`${formatKoreanDate(selectedDate)} 하루 타임라인`} closeOnBackdrop size="lg" onClose={() => setShowTimeline(false)}>
+      {showTimeline ? <Modal portal title={`${formatKoreanDate(selectedDate)} 하루 타임라인`} closeOnBackdrop size="lg" onClose={() => setShowTimeline(false)}>
         <DayTimeline date={selectedDate} categories={categories} todos={todos} />
       </Modal> : null}
     </aside>

@@ -24,6 +24,18 @@ const entries: TimeEntry[] = [];
 const blocks: TimeBlock[] = [];
 const trash = new Map<string, { entry: TodoTrashEntry; todo: Todo }>();
 const reflections = new Map<string, string>();
+const routines: Array<Record<string, unknown>> = [];
+const goals: Array<Record<string, unknown>> = [];
+const reviews = new Map<string, Record<string, unknown>>();
+let calendarShown = true;
+/** A daily meeting, an all-day trip, and one evening event around the current week. */
+const qaCalendar = (date: string) => {
+  const compact = date.replace(/-/g, "");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tern QA//KO",
+    "BEGIN:VEVENT", "UID:qa-daily", `DTSTART:${Number(compact.slice(0, 4)) - 1}0105T100000`, `DTEND:${Number(compact.slice(0, 4)) - 1}0105T110000`, "RRULE:FREQ=DAILY", "SUMMARY:데일리 회의", "LOCATION:온라인", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:qa-day", `DTSTART;VALUE=DATE:${compact}`, "SUMMARY:워크숍", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:qa-evening", `DTSTART:${compact}T150000`, "DURATION:PT1H30M", "SUMMARY:고객사 미팅", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+};
 const savedWorkspaceItems = new Map<string, Map<string, Record<string, unknown>>>();
 let activeTimer: ActiveTimer | null = null;
 const reminders = new Map<string, Record<string, unknown>>([
@@ -124,7 +136,7 @@ return async (input, init) => {
     if (method === "POST" && key === "bulk-trash") {
       const ids = listIds(body.ids); if (!ids) return bad();
       const selected = todos.filter(item => ids.includes(item.id));
-      if (selected.some(item => todos.some(child => child.parentTodoId === item.id) || memos.some(memo => memo.todoIds.includes(item.id)) || entries.some(entry => entry.todoId === item.id) || blocks.some(block => block.todoId === item.id) || activeTimer?.todoId === item.id)) return json({ message: "연결된 Todo의 휴지통 처리는 QA에서 아직 지원하지 않습니다." }, 501);
+      if (selected.some(item => todos.some(child => child.parentTodoId === item.id) || memos.some(memo => memo.todoIds.includes(item.id)) || entries.some(entry => entry.todoId === item.id) || blocks.some(block => block.todoId === item.id) || activeTimer?.todoId === item.id)) return json({ message: "연결된 할 일의 휴지통 처리는 QA에서 아직 지원하지 않습니다." }, 501);
       selected.forEach(archiveTodo); return json({ ok: true, trashed: selected.length });
     }
     if (method === "POST" && key === "bulk-update") {
@@ -165,7 +177,7 @@ return async (input, init) => {
         return json({ todo: { id: saved.id, completed: saved.completed, workflowStatus: saved.workflowStatus, updatedAt: saved.updatedAt } });
       }
       if (method === "POST" && action === "trash") {
-        if (todos.some(child => child.parentTodoId === todo.id) || memos.some(memo => memo.todoIds.includes(todo.id)) || entries.some(entry => entry.todoId === todo.id) || blocks.some(block => block.todoId === todo.id) || activeTimer?.todoId === todo.id) return json({ message: "연결된 Todo의 휴지통 처리는 QA에서 아직 지원하지 않습니다." }, 501);
+        if (todos.some(child => child.parentTodoId === todo.id) || memos.some(memo => memo.todoIds.includes(todo.id)) || entries.some(entry => entry.todoId === todo.id) || blocks.some(block => block.todoId === todo.id) || activeTimer?.todoId === todo.id) return json({ message: "연결된 할 일의 휴지통 처리는 QA에서 아직 지원하지 않습니다." }, 501);
         return json({ ok: true, trashId: archiveTodo(todo) });
       }
       if (method === "PATCH" && ["archive", "unarchive"].includes(action)) { todo.archived = action === "archive"; return json({ todo: setTodo(todo) }); }
@@ -260,11 +272,11 @@ return async (input, init) => {
     }
     return result;
   };
-  const finishTimer = () => {
+  const finishTimer = (endedAt = now()) => {
     if (!activeTimer) return [];
     const { todoTitle: title, startedAt, ...target } = activeTimer;
     const start = Date.parse(startedAt);
-    const end = Math.min(now(), start + 12 * 3_600_000);
+    const end = Math.min(endedAt, start + 12 * 3_600_000);
     const finished = end - start >= 30_000 ? makeEntries({ ...target, title }, start, end) : [];
     entries.push(...finished); activeTimer = null; return finished;
   };
@@ -280,7 +292,13 @@ return async (input, init) => {
     activeTimer = { ...target, startedAt: timestamp() };
     return json({ activeTimer, timeEntries, switchedFrom, serverNow: timestamp() });
   }
-  if (path === "/api/timer/stop" && method === "POST") { const wasActive = Boolean(activeTimer); const timeEntries = finishTimer(); return json({ activeTimer: null, timeEntries, discarded: wasActive && !timeEntries.length, serverNow: timestamp() }); }
+  if (path === "/api/timer/stop" && method === "POST") {
+    if (body.startedAt && body.startedAt !== activeTimer?.startedAt) return json({ message: "다른 창에서 타이머가 변경됐습니다." }, 409);
+    const previous = activeTimer; const wasActive = Boolean(activeTimer);
+    const timeEntries = finishTimer(body.endedAt ? Date.parse(String(body.endedAt)) : undefined);
+    if (previous && body.resumeAt) activeTimer = { ...previous, startedAt: String(body.resumeAt) };
+    return json({ activeTimer, timeEntries, discarded: wasActive && !timeEntries.length, serverNow: timestamp() });
+  }
   if (collection === "time-entries" && (method === "POST" && !key || method === "PUT" && key)) {
     const start = Date.parse(String(body.startedAt)); const end = Date.parse(String(body.endedAt));
     if (!(end > start) || end - start > 24 * 3_600_000 || end > now() + 60_000) return bad("시간 범위를 확인하세요.");
@@ -322,11 +340,46 @@ return async (input, init) => {
     const items = [{ number: pull ? 12 : 4, title: pull ? "QA 예시 Pull Request" : "QA 예시 Issue", state: "OPEN", author: "qa-example", url: "https://github.com/qa-example/demo/" + (pull ? "pull/12" : "issues/4"), updatedAt: timestamp() }];
     return json({ items: state === "closed" ? [] : items, fetchedAt: timestamp(), limited: false });
   }
+  if (collection === "routines") {
+    const listed = () => json({ routines });
+    if (method === "POST" && !key || method === "PUT" && key && !action) {
+      if (!text(body.name) || !Array.isArray(body.items)) return bad();
+      const existing = routines.find(item => item.id === key);
+      if (key && !existing) return missing();
+      const routine = { lastRunDate: null, nextRunDate: null, paused: false, createdAt: timestamp(), ...existing, ...body, id: existing?.id ?? id(), updatedAt: timestamp() };
+      if (existing) routines.splice(routines.indexOf(existing), 1, routine); else routines.unshift(routine);
+      return listed();
+    }
+    const routine = routines.find(item => item.id === key);
+    if (method !== "GET" && !routine) return missing();
+    if (routine && method === "PUT" && action === "paused") { routine.paused = body.paused === true; return listed(); }
+    if (routine && method === "DELETE") { routines.splice(routines.indexOf(routine), 1); return ok(); }
+    if (method === "GET" && !key) return listed();
+  }
+  if (path === "/api/goals" && method === "POST" && text(body.title)) {
+    const goal = { ...body, id: id(), progress: 0, completed: false, createdAt: timestamp(), updatedAt: timestamp() };
+    goals.push(goal);
+    return json({ goal }, 201);
+  }
+  if (collection === "weekly-reviews" && key) {
+    if (method === "PUT") reviews.set(key, { ...body, weekStartDate: key, updatedAt: timestamp() });
+    return json({ weeklyReview: reviews.get(key) ?? null });
+  }
+  if (path === "/api/external-calendars/qa-calendar/ics") return json({ ics: qaCalendar(todayKey(new Date(now()))) });
+  if (collection === "external-calendars" && method === "DELETE") { calendarShown = false; }
+  if (collection === "external-calendars" && ["GET", "DELETE"].includes(method)) {
+    return json({ calendars: calendarShown ? [{ id: "qa-calendar", name: "QA 회사 일정", color: "#a78bfa", host: "calendar.example.com" }] : [] });
+  }
+  if (path === "/api/api-tokens" && method === "GET") return json({ tokens: [] });
   if (method !== "GET") return json({ message: "지원하지 않는 QA 수정입니다. 운영 데이터로 전송되지 않습니다." }, 501);
   const summaryEntries = entries.filter(item => range(item.plannerDate));
   const projectMinutes = new Map<string, number>();
   for (const entry of summaryEntries) {
     if (entry.projectId) projectMinutes.set(entry.projectId, (projectMinutes.get(entry.projectId) ?? 0) + entry.durationMinutes);
+  }
+  if (path.startsWith("/api/time-summary/todos/")) {
+    const todoId = path.split("/").pop();
+    return json({ minutes: entries.reduce((sum, entry) => sum + (entry.todoId === todoId ? entry.durationMinutes : 0), 0) });
   }
   const responses: Record<string, unknown> = {
     "/api/auth/session": { authenticated: true, username: "QA fixture" },
@@ -339,8 +392,7 @@ return async (input, init) => {
     "/api/memos": { memos },
     "/api/milestones": { milestones: [] },
     "/api/project-decisions": { decisions: [] },
-    "/api/goals": { goals: [] },
-    "/api/routines": { routines: [] },
+    "/api/goals": { goals },
     "/api/planner-settings": { plannerSettings: settings },
     "/api/timer": { activeTimer, serverNow: timestamp() },
     "/api/time-entries": { timeEntries: entries.filter(item => range(item.plannerDate)) },

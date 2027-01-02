@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTimeEntries } from "../../hooks/useTimeEntries";
 import { api } from "../../lib/api/client";
-import { todayKey } from "../../lib/date";
+import { toDateKey, todayKey } from "../../lib/date";
 import {
   desktopNotificationsAvailable, NOTIFICATION_PREFERENCES_CHANGED, notifyDesktopOnce, readNotificationPreferences,
 } from "../../lib/desktopNotifications";
+import { TIME_BLOCKS_CHANGED, startingBlocks } from "../../lib/timeBlock";
 import { intervalOnDay } from "../../lib/timeTracking";
+import type { TimeBlock } from "../../types/time";
+import type { Todo } from "../../types/todo";
 import { useTimeTracking } from "./TimeTrackingContext";
 
 function GoalNotifications() {
@@ -28,7 +31,40 @@ function GoalNotifications() {
   return null;
 }
 
-export function DesktopNotifications() {
+const BLOCK_REFRESH_MS = 5 * 60_000;
+
+function BlockNotifications({ todos }: { todos: Todo[] }) {
+  const todosRef = useRef(todos);
+  todosRef.current = todos;
+  useEffect(() => {
+    let live = true;
+    let blocks: TimeBlock[] = [];
+    let loadedAt = 0;
+    const check = async (reload = false) => {
+      const now = new Date();
+      const date = toDateKey(now); // blocks keep their calendar date, not the 03:00 planner day
+      if (reload || now.getTime() - loadedAt >= BLOCK_REFRESH_MS || blocks.some((block) => block.date !== date)) {
+        try {
+          blocks = (await api<{ timeBlocks: TimeBlock[] }>(`/api/time-blocks?from=${date}&to=${date}`)).timeBlocks;
+          loadedAt = now.getTime();
+        } catch { /* Keep the last known blocks; the next check retries. */ }
+      }
+      if (!live) return;
+      const closed = new Set(todosRef.current.filter((todo) => todo.completed || todo.archived).map((todo) => todo.id));
+      for (const block of startingBlocks(blocks, now, closed)) {
+        await notifyDesktopOnce(`block:${block.id}:${block.date}:${block.startTime}`, "계획한 시간입니다", `${block.startTime}–${block.endTime} ${block.title}`);
+      }
+    };
+    const changed = () => void check(true);
+    void check();
+    window.addEventListener(TIME_BLOCKS_CHANGED, changed);
+    const handle = window.setInterval(() => void check(), 30_000);
+    return () => { live = false; window.removeEventListener(TIME_BLOCKS_CHANGED, changed); window.clearInterval(handle); };
+  }, []);
+  return null;
+}
+
+export function DesktopNotifications({ todos }: { todos: Todo[] }) {
   const [preferences, setPreferences] = useState(readNotificationPreferences);
   const timer = useTimeTracking();
   useEffect(() => {
@@ -65,5 +101,6 @@ export function DesktopNotifications() {
     const handle = window.setInterval(check, 60_000);
     return () => window.clearInterval(handle);
   }, [preferences.longTimer, timer?.active, timer?.offsetMs]);
-  return desktopNotificationsAvailable() && preferences.goal ? <GoalNotifications /> : null;
+  if (!desktopNotificationsAvailable()) return null;
+  return <>{preferences.goal ? <GoalNotifications /> : null}{preferences.blocks ? <BlockNotifications todos={todos} /> : null}</>;
 }
